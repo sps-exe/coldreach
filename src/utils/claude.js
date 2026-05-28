@@ -168,8 +168,29 @@ const stripFences = (text) => {
     .trim();
 };
 
+const unwrapJSONString = (value) => {
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+
+  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith('\'') && trimmed.endsWith('\''))) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      return value;
+    }
+  }
+
+  return value;
+};
+
 const parseJSON = (text) => {
-  const cleaned = stripFences(text);
+  const cleaned = unwrapJSONString(stripFences(text));
 
   try {
     return JSON.parse(cleaned);
@@ -186,6 +207,13 @@ const parseJSON = (text) => {
   }
 };
 
+const repairLooseJSON = (text) => (text || '')
+  .replace(/[\u201C\u201D]/g, '"')
+  .replace(/[\u2018\u2019]/g, "'")
+  .replace(/,\s*([}\]])/g, '$1')
+  .replace(/([{,]\s*)([A-Za-z0-9_]+)(\s*:)/g, '$1"$2"$3')
+  .replace(/:\s*'([^'\\]*(?:\\.[^'\\]*)*)'/g, (_, inner) => `: ${JSON.stringify(inner)}`);
+
 const tryParseWithRepairs = (text) => {
   const attempts = [];
   const base = stripFences(text || '').trim();
@@ -201,12 +229,10 @@ const tryParseWithRepairs = (text) => {
     attempts.push(base.slice(blockStart, blockEnd + 1));
   }
 
-  const repaired = attempts[attempts.length - 1]
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/,\s*([}\]])/g, '$1');
+  const repaired = repairLooseJSON(attempts[attempts.length - 1]);
 
   attempts.push(repaired);
+  attempts.push(repairLooseJSON(base));
 
   for (const candidate of attempts) {
     try {
@@ -353,18 +379,37 @@ const parseFromGeminiResponse = (parsedResponse) => {
   return tryParseWithRepairs(text);
 };
 
+const STRICT_JSON_SUFFIX = '\n\nReturn only valid JSON with double-quoted keys and strings. Do not wrap the response in markdown fences. If a field is unknown, use an empty string, 0, or an empty array.';
+
 const callAndParseWithRetry = async ({ apiKey, systemText, userText, maxOutputTokens, temperature, responseSchema }) => {
   let lastError = null;
+  const attempts = [
+    {
+      responseSchema,
+      temperature,
+      systemText
+    },
+    {
+      responseSchema,
+      temperature: 0.1,
+      systemText
+    },
+    {
+      responseSchema: null,
+      temperature: 0.1,
+      systemText: `${systemText}${STRICT_JSON_SUFFIX}`
+    }
+  ];
 
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  for (const attempt of attempts) {
     try {
       const parsedResponse = await callGemini({
         apiKey,
-        systemText,
+        systemText: attempt.systemText,
         userText,
         maxOutputTokens,
-        temperature: attempt === 1 ? temperature : 0.1,
-        responseSchema
+        temperature: attempt.temperature,
+        responseSchema: attempt.responseSchema
       });
 
       return parseFromGeminiResponse(parsedResponse);
