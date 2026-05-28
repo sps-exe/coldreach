@@ -255,6 +255,242 @@ const GEMINI_PREFERRED_MODELS = [
 
 let resolvedModelCache = null;
 
+const isQuotaErrorMessage = (message) => /quota|rate limit|resource_exhausted|free[_ -]?tier/i.test(message || '');
+
+const normalizeWhitespace = (value) => (value || '').replace(/\s+/g, ' ').trim();
+
+const limitWords = (text, maxWords) => {
+  const words = normalizeWhitespace(text).split(' ').filter(Boolean);
+  if (words.length <= maxWords) {
+    return words.join(' ');
+  }
+
+  return `${words.slice(0, maxWords).join(' ')}...`;
+};
+
+const firstMeaningfulSentence = (text) => {
+  const sentence = (text || '').split(/(?<=[.!?])\s+/).map((part) => part.trim()).find(Boolean) || '';
+  return limitWords(sentence.replace(/[.!?]+$/, ''), 18);
+};
+
+const extractKeywords = (text) => {
+  const stopwords = new Set(['about', 'after', 'again', 'against', 'along', 'also', 'among', 'and', 'because', 'been', 'being', 'both', 'brief', 'build', 'create', 'data', 'design', 'develop', 'efficient', 'from', 'full', 'have', 'into', 'more', 'most', 'opportunity', 'post', 'project', 'role', 'seamless', 'software', 'than', 'that', 'their', 'them', 'there', 'these', 'this', 'using', 'with', 'would']);
+  const counts = new Map();
+
+  (text.toLowerCase().match(/[a-z][a-z+#.-]{2,}/g) || []).forEach((word) => {
+    if (stopwords.has(word)) {
+      return;
+    }
+    counts.set(word, (counts.get(word) || 0) + 1);
+  });
+
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([word]) => word);
+};
+
+const inferPurpose = (text, fallback) => {
+  const lower = (text || '').toLowerCase();
+  if (/internship|intern|job|hiring|role|career/.test(lower)) return 'Job / Internship';
+  if (/youtube|video|channel|creator/.test(lower)) return 'YouTube Collaboration';
+  if (/mentor|guidance|advice/.test(lower)) return 'Mentorship & Advice';
+  if (/freelance|client|contract/.test(lower)) return 'Freelance Project';
+  if (/podcast|interview/.test(lower)) return 'Podcast / Interview';
+  if (/research|paper|lab/.test(lower)) return 'Research Opportunity';
+  if (/network|connect/.test(lower)) return 'Networking';
+  return fallback || 'Job / Internship';
+};
+
+const inferPlatform = (text, fallback) => {
+  const lower = (text || '').toLowerCase();
+  if (/email|mail|subject line/.test(lower)) return 'Email';
+  if (/linkedin|dm|direct message/.test(lower)) return 'LinkedIn DM';
+  return fallback || 'LinkedIn DM';
+};
+
+const inferSkill = (text, fallback) => {
+  const lower = (text || '').toLowerCase();
+  const skillMatches = [
+    'full-stack development',
+    'frontend development',
+    'backend development',
+    'react',
+    'node.js',
+    'python',
+    'machine learning',
+    'data analysis',
+    'ui/ux design'
+  ];
+
+  const matched = skillMatches.find((skill) => lower.includes(skill.replace('.', '')));
+  if (matched) {
+    return matched;
+  }
+
+  const keywords = extractKeywords(text);
+  if (keywords.length >= 2) {
+    return `${keywords[0]} ${keywords[1]}`;
+  }
+
+  return fallback || 'software development';
+};
+
+const pickChosenRepo = (payload) => {
+  const repos = Array.isArray(payload?.rankedRepos) && payload.rankedRepos.length
+    ? payload.rankedRepos
+    : Array.isArray(payload?.repos) ? payload.repos : [];
+
+  if (!repos.length) {
+    return {
+      chosen_repo: {
+        name: 'No repos provided',
+        reason: 'No GitHub repositories were available, so the outreach is based on the stated skills and context.'
+      },
+      repo_candidates: []
+    };
+  }
+
+  const [top, ...rest] = repos;
+  return {
+    chosen_repo: {
+      name: top.name || 'Top project',
+      reason: top.fit_reason || 'This project is the closest match for the outreach context.'
+    },
+    repo_candidates: [top, ...rest].slice(0, 3).map((repo, index) => ({
+      name: repo.name || `Project ${index + 1}`,
+      reason: repo.fit_reason || 'Strong match for the role and skill set.',
+      fit_score: Number(repo.fit_score || repo.stars || 0)
+    }))
+  };
+};
+
+const buildLocalAnalysis = ({ opportunityText, purpose, platform }) => {
+  const clean = normalizeWhitespace(opportunityText);
+  const keywords = extractKeywords(clean);
+
+  return {
+    suggested_purpose: inferPurpose(clean, purpose),
+    suggested_platform: inferPlatform(clean, platform),
+    suggested_skill: inferSkill(clean, ''),
+    recipient_title: /founding engineer/i.test(clean) ? 'Founding Engineer' : '',
+    recipient_company: '',
+    context_clue: firstMeaningfulSentence(clean),
+    extra_notes: clean.length < 140
+      ? 'Brief input detected, so the app inferred likely intent from the wording provided.'
+      : 'Auto-filled from the pasted opportunity text using the local fallback parser.',
+    keywords: keywords.slice(0, 3),
+    repo_focus_keywords: keywords.slice(0, 3),
+    followup_strategy: 'Lead with one specific point of relevance, then keep follow-ups short and low-pressure.'
+  };
+};
+
+const buildMessage = ({ opener, recipientName, senderName, skill, company, contextLine, askLine, purpose, platform, wordLimit }) => {
+  const parts = [
+    opener.replace('{recipientName}', recipientName || 'there'),
+    `${senderName || 'A builder'} here, focused on ${skill || 'shipping strong work'}.`,
+    purpose ? `The reason for writing is simple: ${purpose.toLowerCase()} feels like a strong fit.` : '',
+    company ? `${company} stood out because ${contextLine || 'the problem space feels genuinely interesting'}.` : contextLine || 'The brief feels like a strong match.',
+    askLine || (platform === 'Email' ? 'Would a short reply make sense?' : 'Open to a quick reply if this is relevant?')
+  ];
+
+  return limitWords(parts.filter(Boolean).join(' '), wordLimit);
+};
+
+const buildLocalGeneration = (payload) => {
+  const recipientName = payload.recipientName || 'there';
+  const senderName = payload.senderName || 'A builder';
+  const skill = payload.skill || payload.opportunityAnalysis?.suggested_skill || 'software development';
+  const company = payload.recipientCompany || '';
+  const purpose = payload.purpose || 'Job / Internship';
+  const platform = payload.platform || 'LinkedIn DM';
+  const wordLimit = platform === 'Email' ? 110 : 78;
+  const contextLine = firstMeaningfulSentence(payload.context || payload.opportunityAnalysis?.context_clue || payload.extraNotes || '');
+  const repoMeta = pickChosenRepo(payload);
+  const repoName = repoMeta.chosen_repo.name && repoMeta.chosen_repo.name !== 'No repos provided'
+    ? repoMeta.chosen_repo.name
+    : '';
+  const repoRef = repoName ? `A recent project, ${repoName}, reflects that kind of work.` : '';
+
+  const versions = [
+    {
+      label: 'Warm & Human',
+      subject: limitWords(`Quick note about ${company || 'the role'}`, 6),
+      message: buildMessage({
+        opener: `Saw your work at ${company || 'the team'}, {recipientName}.`,
+        recipientName,
+        senderName,
+        skill,
+        company,
+        contextLine: `${contextLine || 'the product feels thoughtfully built'}. ${repoRef}`.trim(),
+        askLine: 'Would you be open to a quick reply if there might be a fit?',
+        purpose,
+        platform,
+        wordLimit
+      }),
+      why_it_works: 'Uses a friendly, low-pressure tone and ties the outreach to a concrete skill and company fit.'
+    },
+    {
+      label: 'Sharp & Professional',
+      subject: limitWords(`${skill} fit for ${company || 'your team'}`, 6),
+      message: buildMessage({
+        opener: `${recipientName},`,
+        recipientName,
+        senderName,
+        skill,
+        company,
+        contextLine: `${contextLine || 'the role aligns well with my background'}. ${repoRef}`.trim(),
+        askLine: 'Would a brief 15-minute call be possible if that is useful?',
+        purpose,
+        platform,
+        wordLimit
+      }),
+      why_it_works: 'Keeps the message direct and efficient while still showing relevance to the team.'
+    },
+    {
+      label: 'Bold & Pattern-Interrupt',
+      subject: limitWords(`One question about ${company || 'this team'}`, 6),
+      message: buildMessage({
+        opener: `Curious question, {recipientName}.`,
+        recipientName,
+        senderName,
+        skill,
+        company,
+        contextLine: `${contextLine || 'building seamless products takes sharp judgment'}. ${repoRef}`.trim(),
+        askLine: 'Would you be open to a quick reply on what you value most in this work?',
+        purpose,
+        platform,
+        wordLimit
+      }),
+      why_it_works: 'Starts with curiosity to earn attention, then transitions into a clear but lightweight ask.'
+    }
+  ];
+
+  return {
+    ...repoMeta,
+    versions,
+    follow_ups: [
+      {
+        label: 'Follow-up 1 (3 days)',
+        message: limitWords(`Checking back on my note about ${company || 'the role'}. The fit around ${skill} still feels strong on my side. Open to a quick reply if useful?`, wordLimit)
+      },
+      {
+        label: 'Follow-up 2 (7 days)',
+        message: limitWords(`One last follow-up from me. If there is someone better to speak with about ${purpose.toLowerCase()}, I'd really appreciate a pointer.`, wordLimit)
+      }
+    ],
+    personalization_tips: [
+      `Mention one real detail about ${company || 'their team'} before sending.`,
+      repoName ? `Reference ${repoName} in one sentence, not a paragraph.` : `Add one project example to make the outreach feel earned.`,
+      'Keep the CTA small so the reply feels easy.'
+    ],
+    avoid: [
+      'Do not paste the entire job brief into the message.',
+      'Do not ask for multiple things in the same outreach.'
+    ]
+  };
+};
+
 const getGeminiText = (payload) => {
   const candidates = Array.isArray(payload?.candidates) ? payload.candidates : [];
   const parts = Array.isArray(candidates[0]?.content?.parts) ? candidates[0].content.parts : [];
@@ -452,14 +688,22 @@ export const generateMessages = async (payload) => {
 
   const USER = JSON.stringify(publicPayload);
 
-  return callAndParseWithRetry({
-    apiKey,
-    systemText: SYSTEM,
-    userText: USER,
-    maxOutputTokens: 3200,
-    temperature: 0.5,
-    responseSchema: GENERATE_RESPONSE_SCHEMA
-  });
+  try {
+    return await callAndParseWithRetry({
+      apiKey,
+      systemText: SYSTEM,
+      userText: USER,
+      maxOutputTokens: 3200,
+      temperature: 0.5,
+      responseSchema: GENERATE_RESPONSE_SCHEMA
+    });
+  } catch (error) {
+    if (isQuotaErrorMessage(error?.message)) {
+      return buildLocalGeneration(publicPayload);
+    }
+
+    throw error;
+  }
 };
 
 export const analyzeOpportunity = async ({ apiKey, opportunityText, purpose, platform }) => {
@@ -477,12 +721,20 @@ export const analyzeOpportunity = async ({ apiKey, opportunityText, purpose, pla
     current_platform: platform || ''
   });
 
-  return callAndParseWithRetry({
-    apiKey,
-    systemText: ANALYZE_SYSTEM,
-    userText: USER,
-    maxOutputTokens: 1000,
-    temperature: 0.3,
-    responseSchema: ANALYZE_RESPONSE_SCHEMA
-  });
+  try {
+    return await callAndParseWithRetry({
+      apiKey,
+      systemText: ANALYZE_SYSTEM,
+      userText: USER,
+      maxOutputTokens: 1000,
+      temperature: 0.3,
+      responseSchema: ANALYZE_RESPONSE_SCHEMA
+    });
+  } catch (error) {
+    if (isQuotaErrorMessage(error?.message)) {
+      return buildLocalAnalysis({ opportunityText, purpose, platform });
+    }
+
+    throw error;
+  }
 };
