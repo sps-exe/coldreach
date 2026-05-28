@@ -246,6 +246,22 @@ const extractGeminiError = (raw, status) => {
 
 const normalizeModelName = (modelName) => (modelName || '').replace(/^models\//, '').trim();
 
+const isRetryableModelOutputError = (message) => /invalid json|malformed json|empty content|failed to parse|unexpected response|not found for api version|is not found/i.test(message || '');
+
+const normalizeGeminiErrorMessage = (message) => {
+  const text = (message || '').trim();
+
+  if (/quota exceeded|rate limit|resource_exhausted|free[_ -]?tier[_ -]?requests/i.test(text)) {
+    return 'This Gemini API key has hit its current Google quota or rate limit. Wait a few minutes and try again, or use a different Gemini key/project with available quota.';
+  }
+
+  if (/api key not valid|invalid api key|permission denied|api_key_invalid/i.test(text)) {
+    return 'That Gemini API key looks invalid or doesn\'t have access. Double-check the key in Settings and make sure the Generative Language API is enabled for that Google project.';
+  }
+
+  return text;
+};
+
 const listGeminiModels = async (apiKey) => {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
   const raw = await response.text();
@@ -313,7 +329,7 @@ const callGemini = async ({ apiKey, systemText, userText, maxOutputTokens, tempe
   const raw = await response.text();
 
   if (!response.ok) {
-    const message = extractGeminiError(raw, response.status);
+    const message = normalizeGeminiErrorMessage(extractGeminiError(raw, response.status));
     if (/not found for api version|is not found/i.test(message)) {
       resolvedModelCache = null;
     }
@@ -354,6 +370,10 @@ const callAndParseWithRetry = async ({ apiKey, systemText, userText, maxOutputTo
       return parseFromGeminiResponse(parsedResponse);
     } catch (error) {
       lastError = error;
+
+      if (!isRetryableModelOutputError(error?.message)) {
+        break;
+      }
     }
   }
 
