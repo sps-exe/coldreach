@@ -321,7 +321,7 @@ const callGemini = async ({ apiKey, systemText, userText, maxOutputTokens, tempe
         maxOutputTokens,
         temperature,
         responseMimeType: 'application/json',
-        ...(responseSchema ? { responseSchema } : {})
+        ...(responseSchema ? { responseJsonSchema: responseSchema } : {})
       }
     })
   });
