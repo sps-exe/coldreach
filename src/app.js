@@ -1,4 +1,4 @@
-import { get, set } from './utils/storage.js';
+import { clearLegacyLocalStorage, get, set } from './utils/storage.js';
 import { analyzeOpportunity, generateMessages } from './utils/claude.js';
 import { initSettings } from './components/settings.js';
 import { initRepoFetcher, getFetchedRepos, getFetchedForUser } from './components/repoFetcher.js';
@@ -12,6 +12,8 @@ const KEYS = {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
+  clearLegacyLocalStorage(Object.values(KEYS));
+
   const form = document.getElementById('outreachForm');
 
   const senderName = document.getElementById('senderName');
@@ -206,13 +208,9 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const loadSavedValues = () => {
-    const savedGithub = get(KEYS.github) || '';
-    const savedCollege = get(KEYS.college) || 'Rishihood University';
-    const savedDegree = get(KEYS.degree) || 'B.Tech CS & AI';
-
-    githubUsername.value = savedGithub;
-    college.value = savedCollege;
-    degree.value = savedDegree;
+    githubUsername.value = get(KEYS.github) || '';
+    college.value = get(KEYS.college) || '';
+    degree.value = get(KEYS.degree) || '';
   };
 
   const setPurposeFromSuggestion = (suggestedPurpose) => {
@@ -300,8 +298,8 @@ document.addEventListener('DOMContentLoaded', () => {
     clearErrors();
 
     set(KEYS.github, (githubUsername.value || '').trim());
-    set(KEYS.college, (college.value || '').trim() || 'Rishihood University');
-    set(KEYS.degree, (degree.value || '').trim() || 'B.Tech CS & AI');
+    set(KEYS.college, (college.value || '').trim());
+    set(KEYS.degree, (degree.value || '').trim());
 
     const payload = buildPayload();
 

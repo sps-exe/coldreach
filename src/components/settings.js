@@ -22,8 +22,8 @@ export const initSettings = ({ onApply } = {}) => {
   const openPanel = () => {
     apiKeyInput.value = get(KEYS.apiKey) || '';
     githubInput.value = get(KEYS.github) || '';
-    collegeInput.value = get(KEYS.college) || 'Rishihood University';
-    degreeInput.value = get(KEYS.degree) || 'B.Tech CS & AI';
+    collegeInput.value = get(KEYS.college) || '';
+    degreeInput.value = get(KEYS.degree) || '';
 
     overlay.classList.remove('hidden');
     panel.classList.add('open');
@@ -39,8 +39,8 @@ export const initSettings = ({ onApply } = {}) => {
   const saveSettings = () => {
     set(KEYS.apiKey, apiKeyInput.value.trim());
     set(KEYS.github, githubInput.value.trim());
-    set(KEYS.college, (collegeInput.value || '').trim() || 'Rishihood University');
-    set(KEYS.degree, (degreeInput.value || '').trim() || 'B.Tech CS & AI');
+    set(KEYS.college, (collegeInput.value || '').trim());
+    set(KEYS.degree, (degreeInput.value || '').trim());
 
     const previous = save.textContent;
     save.textContent = 'Saved';
@@ -49,8 +49,8 @@ export const initSettings = ({ onApply } = {}) => {
       onApply({
         apiKey: get(KEYS.apiKey) || '',
         github: get(KEYS.github) || '',
-        college: get(KEYS.college) || 'Rishihood University',
-        degree: get(KEYS.degree) || 'B.Tech CS & AI'
+        college: get(KEYS.college) || '',
+        degree: get(KEYS.degree) || ''
       });
     }
 

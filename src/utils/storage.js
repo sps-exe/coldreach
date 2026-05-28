@@ -1,20 +1,31 @@
+const memoryStore = new Map();
+
 export const get = (key) => {
-  const raw = localStorage.getItem(key);
-  if (raw === null) {
+  if (!memoryStore.has(key)) {
     return null;
   }
 
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return raw;
-  }
+  return memoryStore.get(key);
 };
 
 export const set = (key, value) => {
-  localStorage.setItem(key, JSON.stringify(value));
+  memoryStore.set(key, value);
 };
 
 export const clear = (key) => {
-  localStorage.removeItem(key);
+  memoryStore.delete(key);
+};
+
+export const clearLegacyLocalStorage = (keys = []) => {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+
+  keys.forEach((key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore browser storage failures
+    }
+  });
 };
