@@ -272,6 +272,16 @@ const extractGeminiError = (raw, status) => {
 
 const normalizeModelName = (modelName) => (modelName || '').replace(/^models\//, '').trim();
 
+const buildThinkingConfig = (model) => {
+  const normalized = normalizeModelName(model);
+
+  if (normalized.startsWith('gemini-2.5')) {
+    return { thinkingBudget: 0 };
+  }
+
+  return null;
+};
+
 const isRetryableModelOutputError = (message) => /invalid json|malformed json|empty content|failed to parse|unexpected response|not found for api version|is not found/i.test(message || '');
 
 const normalizeGeminiErrorMessage = (message) => {
@@ -330,6 +340,7 @@ const resolveGeminiModel = async (apiKey) => {
 
 const callGemini = async ({ apiKey, systemText, userText, maxOutputTokens, temperature, responseSchema }) => {
   const model = await resolveGeminiModel(apiKey);
+  const thinkingConfig = buildThinkingConfig(model);
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST',
     headers: {
@@ -347,6 +358,7 @@ const callGemini = async ({ apiKey, systemText, userText, maxOutputTokens, tempe
         maxOutputTokens,
         temperature,
         responseMimeType: 'application/json',
+        ...(thinkingConfig ? { thinkingConfig } : {}),
         ...(responseSchema ? { responseJsonSchema: responseSchema } : {})
       }
     })
@@ -370,6 +382,11 @@ const callGemini = async ({ apiKey, systemText, userText, maxOutputTokens, tempe
 };
 
 const parseFromGeminiResponse = (parsedResponse) => {
+  const finishReason = parsedResponse?.candidates?.[0]?.finishReason || '';
+  if (finishReason === 'MAX_TOKENS') {
+    throw new Error('Model response was truncated before completion.');
+  }
+
   const text = getGeminiText(parsedResponse);
 
   if (!text) {
@@ -397,7 +414,8 @@ const callAndParseWithRetry = async ({ apiKey, systemText, userText, maxOutputTo
     {
       responseSchema: null,
       temperature: 0.1,
-      systemText: `${systemText}${STRICT_JSON_SUFFIX}`
+      systemText: `${systemText}${STRICT_JSON_SUFFIX}`,
+      maxOutputTokens: Math.max(maxOutputTokens, 3200)
     }
   ];
 
@@ -407,7 +425,7 @@ const callAndParseWithRetry = async ({ apiKey, systemText, userText, maxOutputTo
         apiKey,
         systemText: attempt.systemText,
         userText,
-        maxOutputTokens,
+        maxOutputTokens: attempt.maxOutputTokens || maxOutputTokens,
         temperature: attempt.temperature,
         responseSchema: attempt.responseSchema
       });
@@ -438,7 +456,7 @@ export const generateMessages = async (payload) => {
     apiKey,
     systemText: SYSTEM,
     userText: USER,
-    maxOutputTokens: 2000,
+    maxOutputTokens: 3200,
     temperature: 0.5,
     responseSchema: GENERATE_RESPONSE_SCHEMA
   });
