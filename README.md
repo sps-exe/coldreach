@@ -2,6 +2,12 @@
 
 Production-grade cold outreach message generator that pulls GitHub repos, understands context, and generates personalized outreach drafts with Gemini.
 
+## Live demo
+
+After GitHub Pages deploys, the app is available at:
+
+https://sps-exe.github.io/coldreach/
+
 ## Run locally
 
 No install needed.
