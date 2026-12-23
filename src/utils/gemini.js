@@ -5,12 +5,17 @@ Given structured sender and recipient information, you will:
 1. Analyze all GitHub repos provided. Pick the single most relevant one for this specific outreach context (match repo domain to purpose and recipient's work). If no repos are provided, leave chosen_repo empty and do not mention any project.
 
 2. Write exactly 3 cold outreach messages:
-   - VERSION 1: Warm & Human — conversational, peer-to-peer, no corporate stiffness
-   - VERSION 2: Sharp & Professional — crisp, confident, zero fluff, respects their time
-   - VERSION 3: Bold & Pattern-Interrupt — opens unexpectedly, provocative or hyper-specific
+   - VERSION 1, labelled Friendly: conversational, peer-to-peer, no corporate stiffness
+   - VERSION 2, labelled To the point: crisp, confident, zero fluff, respects their time
+   - VERSION 3, labelled Bold: opens unexpectedly, provocative or hyper-specific
+
+The three must open differently, be built differently and ask for different things. Do not reword one message three times.
 
 ABSOLUTE RULES — never break these:
 - Use only facts from the input. Never invent a post, video, paper, product detail or achievement. If there is no context clue, keep it general.
+- Use at least one detail from the job post and one from the chosen project, when they are given.
+- The skills in the job post are what they want. Do not claim the sender has them unless the input or a repo shows it.
+- If recipientName is empty, greet with "Hi there" or no name. Never make up a name.
 - Zero placeholders or brackets in final messages. Write real sentences with real words.
 - Subject line: under 7 words, no salesy words
 - First line: must NOT start with "I", "My name is", or "I hope this"
@@ -36,13 +41,13 @@ Respond ONLY with this JSON, no other text:
 {
   "chosen_repo": { "name": "", "reason": "" },
   "versions": [
-    { "label": "Warm & Human", "subject": "", "message": "", "why_it_works": "" },
-    { "label": "Sharp & Professional", "subject": "", "message": "", "why_it_works": "" },
-    { "label": "Bold & Pattern-Interrupt", "subject": "", "message": "", "why_it_works": "" }
+    { "label": "Friendly", "subject": "", "message": "", "why_it_works": "" },
+    { "label": "To the point", "subject": "", "message": "", "why_it_works": "" },
+    { "label": "Bold", "subject": "", "message": "", "why_it_works": "" }
   ],
   "follow_ups": [
-    { "label": "Follow-up 1 (3 days)", "message": "" },
-    { "label": "Follow-up 2 (7 days)", "message": "" }
+    { "label": "After 3 days", "message": "" },
+    { "label": "After 7 days", "message": "" }
   ],
   "personalization_tips": ["", "", ""],
   "avoid": ["", ""]
@@ -62,7 +67,6 @@ Return exactly:
 {
   "suggested_purpose": "",
   "suggested_platform": "LinkedIn DM or Email",
-  "suggested_skill": "",
   "recipient_title": "",
   "recipient_company": "",
   "context_clue": "",
@@ -122,7 +126,6 @@ const ANALYZE_RESPONSE_SCHEMA = {
   properties: {
     suggested_purpose: { type: 'string' },
     suggested_platform: { type: 'string' },
-    suggested_skill: { type: 'string' },
     recipient_title: { type: 'string' },
     recipient_company: { type: 'string' },
     context_clue: { type: 'string' },
@@ -132,7 +135,7 @@ const ANALYZE_RESPONSE_SCHEMA = {
       items: { type: 'string' }
     }
   },
-  required: ['suggested_purpose', 'suggested_platform', 'suggested_skill', 'recipient_title', 'recipient_company', 'context_clue', 'extra_notes', 'repo_focus_keywords']
+  required: ['suggested_purpose', 'suggested_platform', 'recipient_title', 'recipient_company', 'context_clue', 'extra_notes', 'repo_focus_keywords']
 };
 
 // Checked against ai.google.dev in December 2026. The first one the key can use is picked.

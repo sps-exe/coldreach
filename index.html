@@ -3,202 +3,209 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ColdReach · Cold Outreach Message Generator</title>
-  <meta name="description" content="Turns a job post and your GitHub projects into three short, personal outreach messages." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%231a1a1a%22/><text x=%2216%22 y=%2221%22 font-size=%2214%22 font-family=%22monospace%22 fill=%22white%22 text-anchor=%22middle%22>CR</text></svg>" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./src/styles/tokens.css" />
+  <title>ColdReach: three cold messages from one job post</title>
+  <meta name="description" content="Paste a job post and get three short messages built around a project you have made. Free, no sign-up." />
+  <meta name="theme-color" content="#d3e4f1" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect y=%225%22 width=%2232%22 height=%2222%22 fill=%22%23c22f2b%22/><path d=%22M8 5h8L8 27H0zM24 5h8l-8 22h-8z%22 fill=%22%231d3a6b%22/><path d=%22M3 8h26v16H3z%22 fill=%22white%22/><path d=%22M4 9l12 8 12-8%22 fill=%22none%22 stroke=%22%231d3a6b%22 stroke-width=%222%22/></svg>" />
   <link rel="stylesheet" href="./src/styles/reset.css" />
   <link rel="stylesheet" href="./src/styles/main.css" />
   <link rel="stylesheet" href="./src/styles/components.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <div class="page">
     <header class="site-header">
-      <div class="container header-inner">
-        <div class="brand">
-          <div class="brand-mark">CR</div>
-          <div class="brand-name">ColdReach</div>
-        </div>
-        <button id="settingsTrigger" class="icon-button" type="button" aria-label="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
-      </div>
+      <span class="brand">ColdReach</span>
+      <button id="settingsTrigger" class="button quiet" type="button">Settings</button>
     </header>
 
     <main>
-      <section class="hero container">
-        <p class="hero-eyebrow">Cold outreach, drafted</p>
-        <h1>Cold messages worth replying to</h1>
-        <p class="hero-subline">Paste a job post, add your GitHub, and get three short messages built around your own work.</p>
-      </section>
-
-      <section class="container">
-        <div class="form-card">
-          <form id="outreachForm" novalidate>
-            <section class="form-section">
-              <h2>About you</h2>
-
-              <div class="grid two-col about-you-row-top">
-                <div class="field">
-                  <label for="senderName">Your name</label>
-                  <input id="senderName" name="senderName" type="text" placeholder="Your full name" />
-                </div>
-
-                <div class="field">
-                  <label for="githubUsername">GitHub username</label>
-                  <div class="inline-input">
-                    <input id="githubUsername" name="githubUsername" type="text" placeholder="octocat" />
-                    <button id="fetchReposBtn" type="button" class="button ghost-sm">Fetch repos</button>
-                  </div>
-                  <p id="repoError" class="field-feedback error" aria-live="polite"></p>
-                </div>
-              </div>
-
-              <div class="grid two-col">
-                <div class="field">
-                  <label for="college">College <span class="hint-inline">optional</span></label>
-                  <input id="college" name="college" type="text" placeholder="Your college or university" />
-                </div>
-
-                <div class="field">
-                  <label for="degree">Degree <span class="hint-inline">optional</span></label>
-                  <input id="degree" name="degree" type="text" placeholder="Your degree or program" />
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="skill">Skill to highlight</label>
-                <input id="skill" name="skill" type="text" placeholder="machine learning, video editing, React" />
-              </div>
-
-              <div id="reposWrap" class="repos-wrap hidden">
-                <p class="repos-title">Fetched repos</p>
-                <div id="repoChips" class="repo-chips"></div>
-              </div>
-            </section>
-
-            <hr class="section-divider" />
-
-            <section class="form-section">
-              <h2>About them</h2>
-              <div class="grid three-col">
-                <div class="field">
-                  <label for="recipientName">Recipient name</label>
-                  <input id="recipientName" name="recipientName" type="text" />
-                </div>
-
-                <div class="field">
-                  <label for="recipientTitle">Title / Role <span class="hint-inline">optional</span></label>
-                  <input id="recipientTitle" name="recipientTitle" type="text" />
-                </div>
-
-                <div class="field">
-                  <label for="recipientCompany">Company or Channel</label>
-                  <input id="recipientCompany" name="recipientCompany" type="text" />
-                </div>
-              </div>
-            </section>
-
-            <hr class="section-divider" />
-
-            <section class="form-section">
-              <h2>The outreach</h2>
-
-              <div class="field">
-                <label for="opportunityText">Paste job post / opportunity brief <span class="hint-inline">optional auto-fill</span></label>
-                <textarea id="opportunityText" name="opportunityText" rows="4" placeholder="Paste the full role description, collaboration brief, or opportunity message here..."></textarea>
-                <div class="inline-actions">
-                  <button id="analyzeOpportunityBtn" type="button" class="button ghost">Analyze & auto-fill</button>
-                </div>
-                <p id="analysisStatus" class="field-feedback" aria-live="polite"></p>
-              </div>
-
-              <div class="grid two-col outreach-top-row">
-                <div class="field">
-                  <label for="purpose">Purpose</label>
-                  <select id="purpose" name="purpose">
-                    <option>Job / Internship</option>
-                    <option>YouTube Collaboration</option>
-                    <option>Mentorship & Advice</option>
-                    <option>Freelance Project</option>
-                    <option>Podcast / Interview</option>
-                    <option>Research Opportunity</option>
-                    <option>Networking</option>
-                    <option>Custom...</option>
-                  </select>
-                </div>
-
-                <div class="field">
-                  <span class="label">Platform</span>
-                  <div id="platformToggle" class="toggle-pill" role="group" aria-label="Platform">
-                    <button type="button" class="toggle-btn active" aria-pressed="true" data-platform="LinkedIn DM">LinkedIn DM</button>
-                    <button type="button" class="toggle-btn" aria-pressed="false" data-platform="Email">Email</button>
-                  </div>
-                </div>
-              </div>
-
-              <div id="customPurposeWrap" class="field hidden">
-                <label for="customPurpose">Custom purpose</label>
-                <input id="customPurpose" name="customPurpose" type="text" placeholder="Describe your outreach purpose" />
-              </div>
-
-              <div class="field">
-                <label for="context">Context clue <span class="hint-inline">optional but powerful</span></label>
-                <textarea id="context" name="context" rows="2" placeholder="Specific post, video, tweet, or thing you noticed"></textarea>
-              </div>
-
-              <div class="field">
-                <label for="extraNotes">Extra notes <span class="hint-inline">optional, read by Gemini only</span></label>
-                <textarea id="extraNotes" name="extraNotes" rows="2" placeholder="Anything else the AI should know"></textarea>
-              </div>
-
-              <p id="globalError" class="field-feedback error" aria-live="polite"></p>
-
-              <button id="generateBtn" class="button primary full" type="submit">Generate messages</button>
-            </section>
-          </form>
-        </div>
-      </section>
-
-      <section id="outputSection" class="container output-section hidden">
-        <p id="outputNotice" class="field-feedback warn output-notice" role="status"></p>
-        <div id="repoBanner" class="repo-banner"></div>
-
-        <div id="messageCards" class="messages-grid"></div>
-
-        <div id="followUpsWrap" class="followups-wrap hidden">
-          <article class="tip-card">
-            <h3>Follow-up sequence</h3>
-            <div id="followUpsList" class="followups-list"></div>
-          </article>
+      <form id="outreachForm" class="envelope" novalidate>
+        <div class="envelope-top">
+          <div>
+            <h1>One job post in, three messages out</h1>
+            <p class="lead">Short notes for a recruiter, built around a project you made.</p>
+          </div>
+          <svg class="stamp" viewBox="0 0 92 108" aria-hidden="true">
+            <path class="stamp-edge" d="M5 5h82v98H5z" />
+            <path class="stamp-paper" d="M5 5h82v98H5z" />
+            <path class="stamp-sky" d="M12 12h68v84H12z" />
+            <path class="stamp-plane" d="M18 58 74 28 58 80 44 65z" />
+            <path class="stamp-fold" d="M74 28 44 65l-3 17 9-11z" />
+          </svg>
         </div>
 
-        <div class="tips-grid">
-          <article class="tip-card">
+        <div id="exampleNote" class="example-note hidden">
+          <p><strong>This is an example.</strong> The person, the company and the projects are made up.</p>
+          <button id="removeExampleBtn" class="button quiet" type="button">Use my own details</button>
+        </div>
+
+        <div class="envelope-fields">
+          <div class="field post-field">
+            <label for="opportunityText">Job post</label>
+            <textarea id="opportunityText" name="opportunityText" aria-describedby="foundNote" placeholder="Paste the whole post here"></textarea>
+            <p id="foundNote" class="field-note" aria-live="polite"></p>
+          </div>
+
+          <div class="you-fields">
+            <div class="field">
+              <label for="senderName">Your name</label>
+              <input id="senderName" name="senderName" type="text" autocomplete="name" />
+            </div>
+
+            <div class="field">
+              <label for="githubUsername">GitHub username <span class="optional">optional</span></label>
+              <input id="githubUsername" name="githubUsername" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="repoStatus" />
+              <p id="repoStatus" class="field-note" aria-live="polite">Sent to GitHub, to find a public project of yours that fits.</p>
+            </div>
+          </div>
+        </div>
+
+        <details class="more">
+          <summary>Add details <span class="optional">optional</span></summary>
+          <div class="more-fields">
+            <div class="field wide">
+              <label for="context">One real thing you noticed about them</label>
+              <input id="context" name="context" type="text" placeholder="Your talk on faster checkouts" />
+              <p class="field-note">This makes the biggest difference to a message.</p>
+            </div>
+            <div class="field">
+              <label for="recipientName">Who are you writing to?</label>
+              <input id="recipientName" name="recipientName" type="text" placeholder="Their first name" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="recipientCompany">Company or channel</label>
+              <input id="recipientCompany" name="recipientCompany" type="text" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="skill">Your main skill</label>
+              <input id="skill" name="skill" type="text" placeholder="React, video editing" />
+            </div>
+            <div class="field">
+              <label for="degree">What you study</label>
+              <input id="degree" name="degree" type="text" placeholder="Computer Science" />
+            </div>
+            <div class="field">
+              <label for="college">College</label>
+              <input id="college" name="college" type="text" />
+            </div>
+            <div class="field">
+              <label for="purpose">What is it about?</label>
+              <select id="purpose" name="purpose">
+                <option>Job / Internship</option>
+                <option>YouTube Collaboration</option>
+                <option>Mentorship &amp; Advice</option>
+                <option>Freelance Project</option>
+                <option>Podcast / Interview</option>
+                <option>Research Opportunity</option>
+                <option>Networking</option>
+                <option value="Custom...">Something else</option>
+              </select>
+            </div>
+            <div id="customPurposeWrap" class="field hidden">
+              <label for="customPurpose">What is the message about?</label>
+              <input id="customPurpose" name="customPurpose" type="text" placeholder="a guest lecture" />
+            </div>
+            <div class="field">
+              <span id="platformLabel" class="label">Send it on</span>
+              <div id="platformToggle" class="toggle" role="group" aria-labelledby="platformLabel">
+                <button type="button" aria-pressed="true" data-platform="LinkedIn DM">LinkedIn</button>
+                <button type="button" aria-pressed="false" data-platform="Email">Email</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="recipientTitle">Their job title</label>
+              <input id="recipientTitle" name="recipientTitle" type="text" autocomplete="off" />
+              <p class="field-note">Only used with a Gemini key.</p>
+            </div>
+            <div class="field">
+              <label for="extraNotes">Anything else</label>
+              <input id="extraNotes" name="extraNotes" type="text" />
+              <p class="field-note">Only used with a Gemini key.</p>
+            </div>
+          </div>
+        </details>
+
+        <div class="actions">
+          <button id="generateBtn" class="button primary" type="submit">Write three messages</button>
+          <button id="exampleBtn" class="button quiet" type="button">Try an example</button>
+        </div>
+        <p id="formError" class="field-note error" role="alert"></p>
+        <noscript><p class="field-note error">ColdReach needs JavaScript, which is turned off in this browser.</p></noscript>
+      </form>
+
+      <section id="outputSection" class="output hidden" aria-labelledby="outputTitle">
+        <h2 id="outputTitle" tabindex="-1"></h2>
+        <p class="lead">Copy the one that sounds most like you, then send it yourself. <span id="outputLimit"></span></p>
+        <p id="staleNotice" class="notice" role="status"></p>
+        <p id="outputNotice" class="notice"></p>
+        <p id="projectNote" class="notice"></p>
+
+        <div id="projectRow" class="project-row">
+          <label for="projectPick">Project in the messages</label>
+          <select id="projectPick"></select>
+          <p id="projectWhy" class="field-note"></p>
+        </div>
+
+        <div id="messageCards" class="letters"></div>
+
+        <div class="actions">
+          <button id="regenerateBtn" class="button quiet hidden" type="button">Write three more</button>
+          <button id="newPostBtn" class="button quiet" type="button">Change the job post</button>
+        </div>
+
+        <section id="howSection" class="how" aria-labelledby="howTitle">
+          <h2 id="howTitle">How these were written</h2>
+
+          <div id="howPost">
+            <h3>1. It picked out what the post says</h3>
+            <p class="lead">The same number and color on both sides is the same fact.</p>
+            <div class="sides">
+              <div class="side">
+                <h4>The job post</h4>
+                <p id="howSource" class="message-body how-text" tabindex="0" role="region" aria-label="The job post, marked"></p>
+              </div>
+              <div class="side">
+                <div id="howPick" class="toggle" role="group" aria-label="Message to compare with the post"></div>
+                <p id="howMessage" class="message-body how-text" tabindex="0" role="region" aria-label="The message, marked" aria-live="polite"></p>
+              </div>
+            </div>
+            <ol id="howParts" class="parts"></ol>
+          </div>
+
+          <div id="howProjects">
+            <h3><span></span>It gave each project points</h3>
+            <p class="lead">A skill the post asks for, or your main skill, is worth 3 points. Any other shared word is worth 1. A description adds half a point, stars at most 1.</p>
+            <ul id="howRanking" class="ranking"></ul>
+          </div>
+
+          <div>
+            <h3><span></span>It ran checks that a typical message fails</h3>
+            <p class="lead">The one below is made up for comparison. It would fit any company, so it tells this one nothing.</p>
+            <article class="letter ignored">
+              <div class="letter-head"><h4>The kind people ignore</h4><div id="howStamp"></div></div>
+              <ul id="howFailed" class="failed"></ul>
+              <p id="howTypical" class="message-body"></p>
+            </article>
+          </div>
+        </section>
+
+        <div class="after">
+          <section>
             <h3>Before you send</h3>
             <ul id="tipsList"></ul>
-          </article>
-
-          <article class="tip-card">
-            <h3>What not to do</h3>
             <ul id="warningsList"></ul>
-          </article>
-
-          <article class="tip-card">
-            <h3>Quality checks</h3>
-            <ul id="qaList"></ul>
-          </article>
+          </section>
+          <section id="followUpsWrap">
+            <h3>If nobody answers</h3>
+            <div id="followUpsList"></div>
+          </section>
         </div>
-
-        <div class="regenerate-wrap">
-          <button id="regenerateBtn" class="button ghost" type="button">Regenerate</button>
-        </div>
+        <p id="templateNote" class="template-note">These messages come from built-in templates. With a free Gemini key, added in Settings, Google's AI writes them instead.</p>
       </section>
     </main>
 
     <footer class="site-footer">
-      <p>Built by <a href="https://github.com/sps-exe">Shaurya Pratap Singh</a> · <a href="https://github.com/sps-exe/coldreach">Source</a></p>
+      <p>Built by <a href="https://github.com/sps-exe">Shaurya Pratap Singh</a>. The <a href="https://github.com/sps-exe/coldreach">code is on GitHub</a>.</p>
     </footer>
   </div>
 
@@ -207,20 +214,18 @@
     <form id="settingsPanel" class="settings-panel" inert>
       <div class="settings-header">
         <h2>Settings</h2>
-        <button id="settingsClose" class="icon-button" type="button" aria-label="Close settings">✕</button>
+        <button id="settingsClose" class="button quiet" type="button">Close</button>
       </div>
 
       <div class="field">
-        <label for="settingsApiKey">Gemini API key</label>
-        <input id="settingsApiKey" type="password" placeholder="Optional" autocomplete="off" />
+        <label for="settingsApiKey">Gemini API key <span class="optional">optional</span></label>
+        <input id="settingsApiKey" type="password" autocomplete="off" />
       </div>
-      <p class="settings-note">
-        With a key, Google's Gemini writes the messages. Without one you get template drafts.
-        The key stays in this tab, is sent only to Google, and is forgotten when you reload.
-        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Get a free key</a>
-      </p>
+      <p>With a key, Google's Gemini writes the messages. Without one, they come from built-in templates.</p>
+      <p>The key stays in this tab, goes only to Google, and is forgotten when you reload. Your details and the job post go to Google too.</p>
+      <p><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Get a free key from Google</a></p>
 
-      <button class="button primary full" type="submit">Save</button>
+      <button class="button primary" type="submit">Save</button>
     </form>
   </aside>
 

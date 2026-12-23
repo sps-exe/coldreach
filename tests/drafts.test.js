@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeLocally, checkVersion, countAsks, draftLocally, rankRepos } from '../src/utils/drafts.js';
+import { analyzeLocally, checkVersion, countAsks, countWords, draftLocally, markParts, rankRepos, readPost, typicalMessage } from '../src/utils/drafts.js';
 
 const repo = (name, description = '', language = '', stars = 0) => ({ name, description, language, stars, topics: [], url: `https://github.com/me/${name}` });
 
@@ -14,19 +14,19 @@ test('reads a job post without guessing', () => {
   const result = analyzeLocally('We are hiring a frontend intern at Razorpay to work with our internal admin tools in React and Node.js.');
   assert.equal(result.suggested_purpose, 'Job / Internship');
   assert.equal(result.recipient_company, 'Razorpay');
-  assert.equal(result.suggested_skill, 'frontend');
+  assert.deepEqual(result.repo_focus_keywords, ['frontend', 'React', 'Node.js']);
   assert.equal(result.suggested_platform, '', '"admin" is not a DM');
 
   const vague = analyzeLocally('Our internal collaboration platform handles reactions. Join our team!');
-  assert.deepEqual([vague.suggested_purpose, vague.suggested_skill, vague.recipient_company], ['', '', '']);
+  assert.deepEqual([vague.suggested_purpose, vague.repo_focus_keywords, vague.recipient_company], ['', [], '']);
   assert.equal(analyzeLocally('Send it to jobs@acme.com').suggested_platform, 'Email');
 });
 
 test('ranks repos by whole words and says why', () => {
   const ranked = rankRepos([repo('reactions', 'Emoji picker'), repo('shop', 'Storefront in React', 'TypeScript')], { skill: 'React', opportunityText: '' });
   assert.equal(ranked[0].name, 'shop');
-  assert.equal(ranked[0].fit_reason, 'Mentions react.');
-  assert.match(ranked[1].fit_reason, /Nothing matched/);
+  assert.equal(ranked[0].fit_reason, 'Like the post, it mentions react.');
+  assert.match(ranked[1].fit_reason, /No project clearly matched/);
   assert.equal(rankRepos([repo('new'), repo('old')], { skill: 'Rust', opportunityText: '' })[0].name, 'new', 'ties keep the most recent first');
 });
 
@@ -45,14 +45,16 @@ test('finds the problems it promises to find', () => {
   assert.match(issues('Hi. Would you reply?', 'one two three four five six seven'), /subject/);
 });
 
+const POST = 'Razorpay is hiring a Frontend Intern. You will build dashboards that merchants use every day. Skills: React, TypeScript, CSS';
+
 test('every template draft passes its own checks', () => {
   const project = repo('forge-os', 'A daily dashboard for engineers that tracks LeetCode, GitHub and streaks in one place, with reminders and reports.', 'TypeScript');
   const purposes = ['Job / Internship', 'YouTube Collaboration', 'Mentorship & Advice', 'Freelance Project', 'Podcast / Interview', 'Research Opportunity', 'Networking', 'a guest lecture'];
   for (const purpose of purposes) {
     for (const platform of ['LinkedIn DM', 'Email']) {
       for (const context of ['', 'your post on payment retries.']) {
-        for (const rankedRepos of [[], [project]]) {
-          for (const version of draftLocally(input({ purpose, platform, context, rankedRepos })).versions) {
+        for (const [rankedRepos, opportunityText, recipientName] of [[[], '', 'Priya'], [[project], '', 'Priya'], [[project], POST, ''], [[], POST, '']]) {
+          for (const version of draftLocally(input({ purpose, platform, context, rankedRepos, opportunityText, recipientName })).versions) {
             assert.deepEqual(checkVersion(version, platform), [], `${purpose}, ${platform}, ${version.label}:\n${version.message}`);
             assert.doesNotMatch(version.message, /undefined|\.\.|\bnull\b/);
           }
@@ -68,7 +70,11 @@ test('finds the company in ordinary posts, or leaves it empty', () => {
   assert.equal(company('Backend engineer at Bangalore office. Company: Freshworks'), 'Freshworks');
   assert.equal(company('Company: Zepto\nRole: SDE intern'), 'Zepto');
   assert.equal(company('Intern at Google India Pvt. Ltd. in Hyderabad'), 'Google India Pvt. Ltd.');
-  for (const text of ['Live at 5 PM IST at Mumbai', 'At Least 2 years experience', 'Book at Topmate']) assert.equal(company(text), '', text);
+  assert.equal(company('Zepto is hiring!'), 'Zepto');
+  assert.equal(company('Swiggy is looking for a Backend Intern.'), 'Swiggy');
+  assert.equal(company('Media.net is currently hiring developers'), 'Media.net');
+  assert.equal(company('About Zepto\nWe deliver groceries'), 'Zepto');
+  for (const text of ['We are hiring', 'Our team is looking for you', 'About Us', 'Live at 5 PM IST at Mumbai', 'At Least 2 years experience', 'Book at Topmate']) assert.equal(company(text), '', text);
 });
 
 test('tells a job from a gig, a podcast or a PhD', () => {
@@ -91,8 +97,71 @@ test('uses the words of the job post to pick a repo', () => {
 test('punctuates whatever the user typed', () => {
   const text = (changes) => draftLocally(input(changes)).versions.map((version) => version.message).join('\n');
   assert.doesNotMatch(text({ recipientCompany: 'Google India Pvt. Ltd.' }), /\.\./);
-  assert.match(text({ context: 'how you use Kafka?' }), /how you use Kafka\?\n/);
+  assert.match(text({ context: 'how you use Kafka?' }), /how you use Kafka\?/);
   assert.match(text({ context: 'your post!!!' }), /your post!\n/);
   assert.match(text({ context: 'your talk\non caching' }), /your talk on caching\.\n/);
   assert.match(text({ purpose: 'a guest lecture' }), /I'm writing about this: a guest lecture\./);
+});
+
+test('reads the role, the work and the skills from a post', () => {
+  assert.deepEqual(readPost(POST), {
+    role: 'Frontend Intern', task: 'You will build dashboards that merchants use every day', skills: ['frontend', 'React', 'TypeScript', 'CSS']
+  });
+  const role = (text) => readPost(text).role;
+  assert.equal(role('Internship Opportunity | Frontend Developer Intern'), 'Frontend Developer Intern');
+  assert.equal(role("Looking for interns! Mail us with subject 'Intern'."), 'intern');
+  assert.equal(role('Hiring backend developers'), 'backend developer');
+  assert.equal(role('You will work with senior engineers.'), '', 'colleagues are not the role');
+  assert.equal(readPost('Responsibilities:\n- Build APIs in Java\n- Mentor juniors').task, 'Build APIs in Java');
+  assert.equal(readPost('You will get a stipend of 20k per month.').task, '', 'pay is not the work');
+  assert.deepEqual(readPost('Work with backend engineers in React').skills, ['React']);
+  assert.deepEqual(readPost('No Java please, we use Kotlin').skills, ['Kotlin']);
+  assert.deepEqual(readPost(''), { role: '', task: '', skills: [] });
+});
+
+test('the three drafts open, read and ask differently, and use the post and the project', () => {
+  const project = { ...repo('shop', 'Storefront in React', 'TypeScript'), matches: true };
+  const drafts = draftLocally(input({ opportunityText: POST, rankedRepos: [project], skill: '' })).versions.map((version) => version.message);
+  const distinct = (pick) => new Set(drafts.map(pick)).size;
+  assert.equal(distinct((text) => text.split('\n\n')[1]), 3, 'openings');
+  assert.equal(distinct((text) => text.split(/(?<=[.!?])\s+|\n+/).find((sentence) => countAsks(sentence))), 3, 'asks');
+  for (const text of drafts) {
+    assert.match(text, /Frontend Intern/);
+    assert.match(text, /github\.com\/me\/shop/);
+    assert.doesNotMatch(text, /I work/, 'skills in the post are not claimed for the sender');
+  }
+});
+
+test('works without a company, a person or a project', () => {
+  for (const { message } of draftLocally(input({ recipientName: '', recipientCompany: '', skill: '', opportunityText: '' })).versions) {
+    assert.doesNotMatch(message, / at\b(?! Rishihood)|undefined|, ?,/);
+  }
+});
+
+test('counts words like a person would', () => assert.equal(countWords(' one  two\nthree '), 3));
+
+test('marks the same facts in the post and in the message', () => {
+  const parts = [{ name: 'work', values: ['You will build a React app'] }, { name: 'skills', values: ['React', 'Java', 'C++'] }, { name: 'company', values: [''] }];
+  const text = 'You will build\na React app. React, JavaScript, C++ (or java).';
+  const pieces = markParts(text, parts);
+  assert.equal(pieces.map((piece) => piece.text).join(''), text, 'no letter is lost');
+  assert.deepEqual(pieces.filter((piece) => piece.name).map((piece) => piece.text), ['You will build\na React app', 'React', 'C++', 'java']);
+  assert.deepEqual(markParts('', parts), []);
+});
+
+test('the typical message fails the checks our own drafts pass', () => {
+  for (const platform of ['Email', 'LinkedIn DM']) {
+    assert.ok(checkVersion(typicalMessage({ senderName: 'Asha', college: '' }), platform).length >= 4);
+  }
+});
+
+test('shows which words gave a project its points', () => {
+  const [best] = rankRepos([repo('shop', 'Storefront in React for merchants', 'CSS')], { skill: '', keywords: ['React', 'CSS'], opportunityText: 'React and CSS for merchants' });
+  assert.deepEqual([best.strong, best.weak, best.fit_score], [['react', 'css'], ['merchants'], 7.5]);
+});
+
+test('a huge or odd paste does not freeze the page', () => {
+  const started = performance.now();
+  for (const text of ['A'.repeat(200_000), 'a@'.repeat(5_000), 'Aa '.repeat(60_000)]) analyzeLocally(text);
+  assert.ok(performance.now() - started < 3_000);
 });

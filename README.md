@@ -1,34 +1,42 @@
 # ColdReach
 
-Turns a job post and your GitHub projects into three short, personal messages you can send on LinkedIn or by email.
+Turns a job post and one of your GitHub projects into three short messages you can send on LinkedIn or by email.
 
-**[Try it live](https://sps-exe.github.io/coldreach/)** (no sign-up, and it works without an API key)
+**[Try it live](https://sps-exe.github.io/coldreach/)** and press "Try an example". No sign-up, no API key needed.
 
-![Three message drafts for a job post, written by the built-in templates](docs/result.webp)
+![The ColdReach page: a job post and a GitHub username filled in on an airmail envelope](docs/form.webp)
 
 ## Why I built it
 
-Students send a lot of cold messages for internships, and most sound the same: long, vague and all about the sender. ColdReach starts from something real, a project you have already built, and keeps each message short with one small ask.
+Students send a lot of cold messages for internships, and most sound the same: long, vague and all about the sender. ColdReach starts from what the post says and something you have already built, and keeps each message short with one small ask.
 
 ## How to use it
 
-1. Enter your name, main skill and GitHub username.
-2. Paste the job post. ColdReach fills in what it can find.
-3. Add one real thing you noticed about the person or company.
-4. Get a warm, a sharp and a bold version, plus two follow-ups.
+1. Paste the job post.
+2. Type your name and, if you have one, your GitHub username.
+3. Press "Write three messages", copy the one that sounds most like you, and send it yourself.
 
-It does not send anything. You copy the version you like and send it yourself.
+"Add details" has everything optional, such as the person's name or one real thing you noticed about them.
 
-![The form, filled in from a job post](docs/form.webp)
+![Three messages for one job post, each with a postmark that shows its word count and number of asks](docs/result.webp)
 
 ## How it works
 
-Plain HTML, CSS and JavaScript, with no build step and no server.
+Plain HTML, CSS and JavaScript, with no server and no packages.
 
-- **Finding the right project.** Your public repos are scored by the words they share with your skill and the job post. The app shows which words matched.
-- **Writing.** With a Gemini key, Google's Gemini writes the messages. Without one, or when the key runs out of quota, built-in templates take over and the page says so.
-- **Checking.** Every draft is checked for length (80 words on LinkedIn, 120 by email), buzzwords, and exactly one ask. If a Gemini draft fails, it is sent back once with the list of problems.
-- **Privacy.** Your key is held in memory only and is gone when you reload. Your details go to Google only if you add a key.
+- **Reading the post.** Simple rules look for the company, role, skills and one line about the work. They miss some posts, so the page shows what was found and you can correct it.
+- **Finding a project.** Your public repos are scored by the words they share with the post. You can pick another one.
+- **Writing.** Built-in templates write three drafts that differ in how they open, how they are built and what they ask for: a friendly letter, a short fact sheet, and one that starts with your project. With a Gemini key, Google's Gemini writes them instead.
+- **Checking.** Each message is checked for length (80 words on LinkedIn, 120 by email), buzzwords and exactly one ask. The postmark turns red when something needs fixing.
+- **Showing its work.** Under the messages, the job post and a message are marked side by side, each project shows its points, and a typical bad message goes through the same checks.
+
+![The job post and a message side by side, with the role, company, work and skills marked in both](docs/how.webp)
+
+## Privacy
+
+- Your GitHub username is sent to GitHub to list your public repos.
+- Your details and the job post go to Google only if you add a Gemini key.
+- The key is kept in memory and is gone when you reload. Nothing is saved.
 
 ## Run it
 
@@ -38,27 +46,16 @@ cd coldreach
 npx serve
 ```
 
-Open the address it prints. Opening `index.html` directly will not work, because browsers block JavaScript modules on local files.
+Open the address it prints. `npm test` runs the tests (Node 22 or newer, nothing to install).
+
+For the public site, `node build.mjs` joins the page, styles and code into one file, so a browser never mixes two versions.
 
 To let Gemini write the messages, open Settings and add a [free API key](https://aistudio.google.com/app/apikey).
 
-Run the tests with `npm test` (Node 22 or newer, nothing to install).
-
-## Project layout
-
-```
-index.html                 the page
-src/app.js                 connects the form, the writing and the results
-src/utils/drafts.js        job post reader, repo ranking, templates and checks
-src/utils/gemini.js        prompts and Gemini requests
-src/utils/github.js        loads public repos
-src/components/            settings, repo list and results
-tests/                     tests for the writing, checks and Gemini handling
-```
-
 ## Known limits
 
+- The post reader knows common English job posts and a fixed list of skills.
+- The templates can only quote your repo's own description, so a clear description gives better messages.
 - GitHub allows 60 lookups an hour without signing in.
-- The template drafts are a solid start, but Gemini's are more specific. Read any draft before you send it.
 
 Built by [Shaurya Pratap Singh](https://github.com/sps-exe).
