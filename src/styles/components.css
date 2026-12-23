@@ -17,7 +17,8 @@
   gap: var(--sp-2);
 }
 
-label {
+label,
+.label {
   font-size: 14px;
   font-weight: 500;
   color: var(--clr-text-primary);
@@ -283,6 +284,8 @@ textarea:focus {
 }
 
 .subject-text {
+  overflow-wrap: anywhere;
+  min-width: 0;
   font-size: 14px;
   font-weight: 500;
   line-height: 1.35;
@@ -304,6 +307,7 @@ textarea:focus {
   line-height: 1.5;
   color: var(--clr-text-primary);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .why-toggle {
@@ -314,28 +318,19 @@ textarea:focus {
 
 .why-header {
   width: 100%;
-  min-height: 36px;
-  border: 0;
-  background: transparent;
   color: var(--clr-text-secondary);
-  text-align: left;
-  padding: 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 
 .why-content {
-  display: none;
   border-top: 1px solid var(--clr-border);
   padding: var(--sp-3);
   font-size: 13px;
   color: var(--clr-text-secondary);
   line-height: 1.45;
-}
-
-.why-toggle.open .why-content {
-  display: block;
 }
 
 .tips-grid {
@@ -427,6 +422,32 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+}
+
+.settings-note {
+  color: var(--clr-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-note a,
+.site-footer a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.icon-button.has-key {
+  border-color: var(--clr-success-text);
+  color: var(--clr-success-text);
+}
+
+.output-notice {
+  margin-bottom: var(--sp-4);
+}
+
+:is(button, summary, a):focus-visible {
+  outline: 2px solid var(--clr-accent);
+  outline-offset: 2px;
 }
 
 .settings-panel.open {

@@ -109,6 +109,10 @@ main {
   letter-spacing: -0.01em;
 }
 
+.form-section > * + :not(:empty) {
+  margin-top: var(--sp-4);
+}
+
 .section-divider {
   border: 0;
   border-top: 1px solid var(--clr-border);
@@ -118,6 +122,7 @@ main {
 .output-section {
   margin-top: var(--sp-8);
   margin-bottom: var(--sp-12);
+  scroll-margin-top: 80px; /* clears the sticky header */
   opacity: 0;
   transform: translateY(var(--sp-1));
   transition: opacity 160ms ease, transform 160ms ease;
@@ -137,7 +142,7 @@ main {
 }
 
 .hidden {
-  display: none;
+  display: none !important;
 }
 
 @media (max-width: 900px) {
