@@ -153,6 +153,42 @@
           <button id="newPostBtn" class="button quiet" type="button">Change the job post</button>
         </div>
 
+        <section id="howSection" class="how" aria-labelledby="howTitle">
+          <h2 id="howTitle">How these were written</h2>
+
+          <div id="howPost">
+            <h3>1. It picked out what the post says</h3>
+            <p class="lead">The same number and color on both sides is the same fact.</p>
+            <div class="sides">
+              <div class="side">
+                <h4>The job post</h4>
+                <p id="howSource" class="message-body how-text" tabindex="0" role="region" aria-label="The job post, marked"></p>
+              </div>
+              <div class="side">
+                <div id="howPick" class="toggle" role="group" aria-label="Message to compare with the post"></div>
+                <p id="howMessage" class="message-body how-text" tabindex="0" role="region" aria-label="The message, marked" aria-live="polite"></p>
+              </div>
+            </div>
+            <ol id="howParts" class="parts"></ol>
+          </div>
+
+          <div id="howProjects">
+            <h3><span></span>It gave each project points</h3>
+            <p class="lead">A skill the post asks for, or your main skill, is worth 3 points. Any other shared word is worth 1. A description adds half a point, stars at most 1.</p>
+            <ul id="howRanking" class="ranking"></ul>
+          </div>
+
+          <div>
+            <h3><span></span>It ran checks that a typical message fails</h3>
+            <p class="lead">The one below is made up for comparison. It would fit any company, so it tells this one nothing.</p>
+            <article class="letter ignored">
+              <div class="letter-head"><h4>The kind people ignore</h4><div id="howStamp"></div></div>
+              <ul id="howFailed" class="failed"></ul>
+              <p id="howTypical" class="message-body"></p>
+            </article>
+          </div>
+        </section>
+
         <div class="after">
           <section>
             <h3>Before you send</h3>

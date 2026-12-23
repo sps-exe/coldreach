@@ -46,7 +46,7 @@ const companyIn = (text) => {
   const labelled = /\b(?:company|organi[sz]ation)[ \t]*:[ \t]*([^\n,;|]+)/i.exec(text);
   if (labelled) return labelled[1].split(/\. /)[0].trim();
 
-  const name = '((?:(?!Pvt|Ltd|Inc)[A-Z][\\w&-]*(?:\\.[a-z]+)?[ \\t]*){1,3}(?:Pvt\\.?[ \\t]*)?(?:Ltd\\.?|Inc\\.?)?)';
+  const name = '((?:(?!Pvt|Ltd|Inc)[A-Z][\\w&-]*(?![\\w&-])(?:\\.[a-z]+)?[ \\t]*){1,3}(?:Pvt\\.?[ \\t]*)?(?:Ltd\\.?|Inc\\.?)?)';
   const patterns = [
     `(?<!\\b(?:[Bb]ook|[Ll]ive|[Aa]vailable|[Mm]eet|me|us)[ \\t]+)\\b(?:at|[Jj]oin)[ \\t]+${name}`,
     `\\b${name}(?:is|are)[ \\t]+(?:now[ \\t]+|currently[ \\t]+|actively[ \\t]+)?(?:hiring|looking|seeking|recruiting)\\b`,
@@ -61,7 +61,7 @@ const companyIn = (text) => {
 };
 
 const platformFor = (text) => {
-  if (/\S+@\S+\.\w+|(?<!not )\be-?mail (us|me|your)\b/i.test(text)) return 'Email';
+  if (/\S@\S+\.\w|(?<!not )\be-?mail (us|me|your)\b/i.test(text)) return 'Email';
   if (/\blinkedin\b/i.test(text)) return 'LinkedIn DM';
   return '';
 };
@@ -119,16 +119,24 @@ const taskIn = (text) => {
   return '';
 };
 
+const start = (text) => (text || '').slice(0, 20_000); // shortcut: only the first 20,000 letters are read, so a wrong paste cannot freeze the page
+
 /** What the post itself says. Anything unknown stays empty. */
-export const readPost = (text = '') => ({ role: roleIn(text), task: taskIn(text), skills: skillsIn(text) });
+export const readPost = (post) => {
+  const text = start(post);
+  return { role: roleIn(text), task: taskIn(text), skills: skillsIn(text) };
+};
 
 /** The skills are what the post asks for, never a claim about the sender. */
-export const analyzeLocally = (text) => ({
-  suggested_purpose: PURPOSES.find(([pattern]) => pattern.test(text))?.[1] || '',
-  suggested_platform: platformFor(text),
-  recipient_company: companyIn(text),
-  repo_focus_keywords: skillsIn(text)
-});
+export const analyzeLocally = (post) => {
+  const text = start(post);
+  return {
+    suggested_purpose: PURPOSES.find(([pattern]) => pattern.test(text))?.[1] || '',
+    suggested_platform: platformFor(text),
+    recipient_company: companyIn(text),
+    repo_focus_keywords: skillsIn(text)
+  };
+};
 
 // --- Ranking repos ---
 
@@ -160,6 +168,8 @@ export const rankRepos = (repos, { skill, keywords = [], opportunityText }) => {
       const matched = [...strong, ...weak];
       return {
         ...repo,
+        strong,
+        weak,
         matches: strong.length > 0 || weak.length > 1,
         fit_score: strong.length * 3 + weak.length + Math.min(2, repo.stars) / 2 + (repo.description ? 0.5 : 0),
         fit_reason: matched.length ? `Like the post, it mentions ${matched.slice(0, 5).join(', ')}.` : 'No project clearly matched, so this is a recent one.'
@@ -322,6 +332,32 @@ export const draftLocally = (input) => {
   };
 };
 
+// --- Showing how a message was made ---
+
+/** Cuts a text into pieces and names the part of the job post each piece repeats. Earlier parts win. */
+export const markParts = (text, parts) => {
+  const known = parts.flatMap(({ name, values }) => values.filter(Boolean).map((value) => ({ name, value })));
+  if (!known.length) return text ? [{ text }] : [];
+  const anyOf = known.map(({ value }) => `(${words(value).map(escapeRegExp).join('\\s+')})`).join('|');
+  const pieces = [];
+  let at = 0;
+  for (const { index, 0: match, ...groups } of text.matchAll(new RegExp(`(?<![\\w.])(?:${anyOf})(?!\\w)`, 'gi'))) {
+    pieces.push({ text: text.slice(at, index) }, { text: match, name: known.find((_, i) => groups[i + 1]).name });
+    at = index + match.length;
+  }
+  return [...pieces, { text: text.slice(at) }].filter((piece) => piece.text);
+};
+
+/** The kind of message most people send. Shown for comparison, never to be copied. */
+export const typicalMessage = ({ senderName, college }) => ({
+  subject: 'Application for an internship opportunity at your company',
+  message: `I hope you are doing well. My name is ${senderName} and I am a passionate and hardworking student${college ? ` at ${college}` : ''}. I am writing to reach out about any opportunities at your esteemed organization. I am a quick learner and a team player with strong communication skills, and I have a keen interest in technology. I have worked on many projects during my studies and I am always eager to learn new things.
+
+I believe I would be a great fit for your team, and that my skills would add value to your company. Please find my resume attached.
+
+Could you tell me about any openings? Could we also have a quick call? Please let me know if you can refer me to someone.`
+});
+
 // --- Checks ---
 
 const BUZZWORDS = /\b(synergy|circle back|touch base|leverage|game-changer|reach out)\b/i;
@@ -341,7 +377,8 @@ export const checkVersion = (version, platform) => {
   if (platform === 'Email' && words(version.subject).length >= 7) issues.push('subject is 7 words or longer');
   if (words(message).length > limit) issues.push(`longer than ${limit} words`);
   if (/^\s*(I\b|My name is\b)/i.test(message)) issues.push('opens by talking about you');
-  if (BUZZWORDS.test(`${version.subject} ${message}`)) issues.push('contains a buzzword');
+  const buzzword = BUZZWORDS.exec(`${version.subject} ${message}`);
+  if (buzzword) issues.push(`contains the buzzword “${buzzword[0]}”`);
   if (asks === 0) issues.push('has no clear ask');
   if (asks > 1) issues.push('asks for more than one thing');
   return issues;

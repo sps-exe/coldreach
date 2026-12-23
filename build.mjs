@@ -8,7 +8,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').repl
 // Each file comes after the ones it uses.
 const SCRIPTS = [
   'utils/dom.js', 'utils/drafts.js', 'utils/gemini.js', 'utils/github.js', 'example.js',
-  'components/settings.js', 'components/repoFetcher.js', 'components/outputRenderer.js', 'app.js'
+  'components/settings.js', 'components/repoFetcher.js', 'components/outputRenderer.js', 'components/explainer.js',
+  'app.js'
 ];
 
 const code = SCRIPTS.map((path) => read(`src/${path}`)).join('\n')

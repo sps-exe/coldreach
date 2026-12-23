@@ -3,6 +3,7 @@ import { analyzeLocally, checkVersion, draftLocally, rankRepos, readPost } from 
 import { getApiKey, initSettings } from './components/settings.js';
 import { initRepoFetcher } from './components/repoFetcher.js';
 import { renderOutput } from './components/outputRenderer.js';
+import { renderExplanation } from './components/explainer.js';
 import { EXAMPLE, EXAMPLE_REPOS } from './example.js';
 import { $ } from './utils/dom.js';
 
@@ -196,7 +197,7 @@ const readForm = (repos) => {
   };
   const ranked = rankRepos(repos, { ...input, keywords: repoKeywords });
   const picked = ranked.filter((repo) => repo.name === pickedProject).map((repo) => ({ ...repo, fit_reason: 'You picked this one.' }));
-  return { ...input, rankedRepos: pickedProject === null ? ranked.slice(0, 10) : picked };
+  return { input: { ...input, rankedRepos: pickedProject === null ? ranked.slice(0, 10) : picked }, ranked };
 };
 
 const problemsIn = (data, input) => data.versions.map((version) => checkVersion(version, input.platform));
@@ -248,9 +249,10 @@ const generate = async () => {
       apiKey && readWithGemini(apiKey),
       new Promise((resolve) => { setTimeout(resolve, 400); })
     ]);
-    const input = readForm(repos);
+    const { input, ranked } = readForm(repos);
     const { data, notice } = await write(apiKey, input);
-    renderOutput(data, { input, checks: problemsIn(data, input), notice, projects: repos, projectProblem: problem, example: isExample() });
+    renderOutput(data, { input, checks: problemsIn(data, input), notice, projects: ranked, projectProblem: problem, example: isExample() });
+    renderExplanation(data, input, ranked);
     // Templates give the same text every time, so asking again would do nothing.
     $('regenerateBtn').classList.toggle('hidden', !apiKey || Boolean(notice));
     $('templateNote').classList.toggle('hidden', Boolean(apiKey));

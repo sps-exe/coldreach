@@ -1,7 +1,7 @@
 import { $ } from '../utils/dom.js';
 import { countAsks, countWords } from '../utils/drafts.js';
 
-const element = (tag, className, text = '') => {
+export const element = (tag, className, text = '') => {
   const node = document.createElement(tag);
   node.className = className;
   node.textContent = text;
@@ -24,7 +24,7 @@ const copyButton = (label, text, className = 'button quiet') => {
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /** Navy when every check passed, red when something needs fixing. */
-const postmark = (message, issues) => {
+export const postmark = (message, issues) => {
   const mark = element('div', `postmark${issues.length ? ' bad' : ''}`);
   const wordCount = plural(countWords(message), 'word');
   const askCount = plural(countAsks(message), 'ask');

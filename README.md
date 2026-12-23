@@ -28,6 +28,9 @@ Plain HTML, CSS and JavaScript, with no server and no packages.
 - **Finding a project.** Your public repos are scored by the words they share with the post. You can pick another one.
 - **Writing.** Built-in templates write three drafts that differ in how they open, how they are built and what they ask for: a friendly letter, a short fact sheet, and one that starts with your project. With a Gemini key, Google's Gemini writes them instead.
 - **Checking.** Each message is checked for length (80 words on LinkedIn, 120 by email), buzzwords and exactly one ask. The postmark turns red when something needs fixing.
+- **Showing its work.** Under the messages, the job post and a message are marked side by side, each project shows its points, and a typical bad message goes through the same checks.
+
+![The job post and a message side by side, with the role, company, work and skills marked in both](docs/how.webp)
 
 ## Privacy
 

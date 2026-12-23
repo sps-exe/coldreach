@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeLocally, checkVersion, countAsks, countWords, draftLocally, rankRepos, readPost } from '../src/utils/drafts.js';
+import { analyzeLocally, checkVersion, countAsks, countWords, draftLocally, markParts, rankRepos, readPost, typicalMessage } from '../src/utils/drafts.js';
 
 const repo = (name, description = '', language = '', stars = 0) => ({ name, description, language, stars, topics: [], url: `https://github.com/me/${name}` });
 
@@ -139,3 +139,29 @@ test('works without a company, a person or a project', () => {
 });
 
 test('counts words like a person would', () => assert.equal(countWords(' one  two\nthree '), 3));
+
+test('marks the same facts in the post and in the message', () => {
+  const parts = [{ name: 'work', values: ['You will build a React app'] }, { name: 'skills', values: ['React', 'Java', 'C++'] }, { name: 'company', values: [''] }];
+  const text = 'You will build\na React app. React, JavaScript, C++ (or java).';
+  const pieces = markParts(text, parts);
+  assert.equal(pieces.map((piece) => piece.text).join(''), text, 'no letter is lost');
+  assert.deepEqual(pieces.filter((piece) => piece.name).map((piece) => piece.text), ['You will build\na React app', 'React', 'C++', 'java']);
+  assert.deepEqual(markParts('', parts), []);
+});
+
+test('the typical message fails the checks our own drafts pass', () => {
+  for (const platform of ['Email', 'LinkedIn DM']) {
+    assert.ok(checkVersion(typicalMessage({ senderName: 'Asha', college: '' }), platform).length >= 4);
+  }
+});
+
+test('shows which words gave a project its points', () => {
+  const [best] = rankRepos([repo('shop', 'Storefront in React for merchants', 'CSS')], { skill: '', keywords: ['React', 'CSS'], opportunityText: 'React and CSS for merchants' });
+  assert.deepEqual([best.strong, best.weak, best.fit_score], [['react', 'css'], ['merchants'], 7.5]);
+});
+
+test('a huge or odd paste does not freeze the page', () => {
+  const started = performance.now();
+  for (const text of ['A'.repeat(200_000), 'a@'.repeat(5_000), 'Aa '.repeat(60_000)]) analyzeLocally(text);
+  assert.ok(performance.now() - started < 3_000);
+});
