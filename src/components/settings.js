@@ -1,67 +1,43 @@
-import { get, set } from '../utils/storage.js';
+// The key lives only in this variable, so it is gone when the tab closes or reloads.
+let apiKey = '';
 
-const KEYS = {
-  apiKey: 'cr_api_key',
-  github: 'cr_github',
-  college: 'cr_college',
-  degree: 'cr_degree'
-};
+export const getApiKey = () => apiKey;
 
-export const initSettings = ({ onApply } = {}) => {
+export const initSettings = () => {
   const trigger = document.getElementById('settingsTrigger');
   const overlay = document.getElementById('settingsOverlay');
   const panel = document.getElementById('settingsPanel');
-  const close = document.getElementById('settingsClose');
-  const save = document.getElementById('settingsSave');
+  const input = document.getElementById('settingsApiKey');
+  const page = document.querySelector('.app-shell');
 
-  const apiKeyInput = document.getElementById('settingsApiKey');
-  const githubInput = document.getElementById('settingsGithub');
-  const collegeInput = document.getElementById('settingsCollege');
-  const degreeInput = document.getElementById('settingsDegree');
-
-  const openPanel = () => {
-    apiKeyInput.value = get(KEYS.apiKey) || '';
-    githubInput.value = get(KEYS.github) || '';
-    collegeInput.value = get(KEYS.college) || '';
-    degreeInput.value = get(KEYS.degree) || '';
-
+  const open = () => {
+    input.value = apiKey;
     overlay.classList.remove('hidden');
     panel.classList.add('open');
-    panel.setAttribute('aria-hidden', 'false');
+    panel.inert = false;
+    page.inert = true;
+    input.focus();
   };
 
-  const closePanel = () => {
-    panel.classList.remove('open');
-    panel.setAttribute('aria-hidden', 'true');
+  const close = () => {
     overlay.classList.add('hidden');
+    panel.classList.remove('open');
+    panel.inert = true;
+    page.inert = false;
+    trigger.focus();
   };
 
-  const saveSettings = () => {
-    set(KEYS.apiKey, apiKeyInput.value.trim());
-    set(KEYS.github, githubInput.value.trim());
-    set(KEYS.college, (collegeInput.value || '').trim());
-    set(KEYS.degree, (degreeInput.value || '').trim());
-
-    const previous = save.textContent;
-    save.textContent = 'Saved';
-
-    if (typeof onApply === 'function') {
-      onApply({
-        apiKey: get(KEYS.apiKey) || '',
-        github: get(KEYS.github) || '',
-        college: get(KEYS.college) || '',
-        degree: get(KEYS.degree) || ''
-      });
-    }
-
-    setTimeout(() => {
-      save.textContent = previous;
-      closePanel();
-    }, 650);
-  };
-
-  trigger.addEventListener('click', openPanel);
-  close.addEventListener('click', closePanel);
-  overlay.addEventListener('click', closePanel);
-  save.addEventListener('click', saveSettings);
+  trigger.addEventListener('click', open);
+  overlay.addEventListener('click', close);
+  document.getElementById('settingsClose').addEventListener('click', close);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panel.inert) close();
+  });
+  panel.addEventListener('submit', (event) => {
+    event.preventDefault();
+    apiKey = input.value.trim();
+    trigger.classList.toggle('has-key', Boolean(apiKey));
+    trigger.setAttribute('aria-label', apiKey ? 'Settings, Gemini key added' : 'Settings');
+    close();
+  });
 };

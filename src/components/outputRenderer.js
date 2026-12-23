@@ -1,155 +1,85 @@
-const outputSection = document.getElementById('outputSection');
-const repoBanner = document.getElementById('repoBanner');
-const messageCards = document.getElementById('messageCards');
-const tipsList = document.getElementById('tipsList');
-const warningsList = document.getElementById('warningsList');
-const qaList = document.getElementById('qaList');
-const followUpsWrap = document.getElementById('followUpsWrap');
-const followUpsList = document.getElementById('followUpsList');
+const $ = (id) => document.getElementById(id);
 
-const clearNode = (node) => {
-  while (node.firstChild) {
-    node.removeChild(node.firstChild);
-  }
+const element = (tag, className, text = '') => {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
 };
 
-const escapeText = (value) => (value || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-
-const copyText = async (text, button) => {
-  const original = button.textContent;
-  try {
-    await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied';
-    setTimeout(() => {
-      button.textContent = original;
-    }, 900);
-  } catch {
-    button.textContent = 'Copy failed';
-    setTimeout(() => {
-      button.textContent = original;
-    }, 1200);
-  }
+const copyButton = (label, text, className = 'button ghost-sm') => {
+  const button = element('button', className, label);
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    const copied = await navigator.clipboard.writeText(text).then(() => true, () => false);
+    button.textContent = copied ? 'Copied' : 'Copy failed';
+    setTimeout(() => { button.textContent = label; }, 1200);
+  });
+  return button;
 };
 
-const createMessageCard = (version) => {
-  const card = document.createElement('article');
-  card.className = 'message-card';
+const messageCard = (version, isEmail) => {
+  const card = element('article', 'message-card');
+  card.append(element('span', 'version-badge', version.label));
 
-  const safeLabel = escapeText(version.label || 'Version');
-  const safeSubject = escapeText(version.subject || '');
-  const safeMessage = escapeText(version.message || '');
-  const safeWhy = escapeText(version.why_it_works || '');
+  // LinkedIn messages have no subject line.
+  if (isEmail) {
+    const row = element('div', 'subject-row');
+    const copy = copyButton('Copy', version.subject);
+    copy.classList.add('subject-copy');
+    row.append(element('p', 'subject-text', version.subject), copy);
+    card.append(row, element('hr', 'card-divider'));
+  }
 
-  card.innerHTML = `
-    <span class="version-badge">${safeLabel}</span>
-    <div class="subject-row">
-      <p class="subject-text">${safeSubject}</p>
-      <button type="button" class="button ghost-sm subject-copy">Copy</button>
-    </div>
-    <hr class="card-divider" />
-    <p class="message-body">${safeMessage}</p>
-    <button type="button" class="button ghost">Copy subject + message</button>
-    <div class="why-toggle">
-      <button type="button" class="why-header">Why this works</button>
-      <div class="why-content">${safeWhy}</div>
-    </div>
-  `;
+  const why = element('details', 'why-toggle');
+  why.append(element('summary', 'why-header', 'Why this works'), element('p', 'why-content', version.why_it_works));
 
-  const [subjectCopyButton, fullCopyButton] = card.querySelectorAll('button.button');
-  const whyToggle = card.querySelector('.why-toggle');
-  const whyHeader = card.querySelector('.why-header');
-
-  subjectCopyButton.addEventListener('click', () => {
-    copyText(version.subject || '', subjectCopyButton);
-  });
-
-  fullCopyButton.addEventListener('click', () => {
-    const combined = `${version.subject || ''}\n${version.message || ''}`;
-    copyText(combined, fullCopyButton);
-  });
-
-  whyHeader.addEventListener('click', () => {
-    whyToggle.classList.toggle('open');
-  });
-
+  card.append(
+    element('p', 'message-body', version.message),
+    copyButton(isEmail ? 'Copy subject + message' : 'Copy message', isEmail ? `${version.subject}\n\n${version.message}` : version.message, 'button ghost'),
+    why
+  );
   return card;
 };
 
-export const renderOutput = (data) => {
-  const chosenName = data?.chosen_repo?.name || '';
-  const chosenReason = data?.chosen_repo?.reason || '';
+const followUp = (entry) => {
+  const item = element('div', 'followup-item');
+  item.append(
+    element('p', 'followup-label', entry.label),
+    element('p', 'followup-body', entry.message),
+    copyButton('Copy follow-up', entry.message)
+  );
+  return item;
+};
 
-  if (chosenName) {
-    repoBanner.innerHTML = `<span aria-hidden="true">🐙</span><span>Best project picked: ${escapeText(chosenName)} — ${escapeText(chosenReason)}</span>`;
-  } else {
-    repoBanner.innerHTML = '<span aria-hidden="true">🐙</span><span>Best project picked: None — No repository selected.</span>';
-  }
+const listOf = (value) => (Array.isArray(value) ? value.filter(Boolean) : []);
 
-  clearNode(messageCards);
-  const versions = Array.isArray(data?.versions) ? data.versions : [];
-  versions.forEach((version) => {
-    messageCards.appendChild(createMessageCard(version));
-  });
+const fillList = (id, items) => $(id).replaceChildren(...listOf(items).map((text) => element('li', '', text)));
 
-  clearNode(tipsList);
-  const tips = Array.isArray(data?.personalization_tips) ? data.personalization_tips : [];
-  tips.forEach((tip) => {
-    const item = document.createElement('li');
-    item.textContent = tip;
-    tipsList.appendChild(item);
-  });
+export const renderOutput = (data, { platform, checks, notice, repoProblem }) => {
+  $('outputNotice').textContent = [
+    notice && `Written from templates, ${notice}`,
+    repoProblem && `No project was used: ${repoProblem}`
+  ].filter(Boolean).join(' ');
 
-  clearNode(warningsList);
-  const warnings = Array.isArray(data?.avoid) ? data.avoid : [];
-  warnings.forEach((warning) => {
-    const item = document.createElement('li');
-    item.textContent = warning;
-    warningsList.appendChild(item);
-  });
+  const repo = data.chosen_repo?.name;
+  $('repoBanner').classList.toggle('hidden', !repo);
+  $('repoBanner').textContent = repo ? `Project used: ${repo}. ${data.chosen_repo.reason || ''}` : '';
 
-  clearNode(followUpsList);
-  const followUps = Array.isArray(data?.follow_ups) ? data.follow_ups : [];
-  if (followUps.length) {
-    followUpsWrap.classList.remove('hidden');
-    followUps.forEach((entry) => {
-      const item = document.createElement('div');
-      item.className = 'followup-item';
+  $('messageCards').replaceChildren(...data.versions.map((version) => messageCard(version, platform === 'Email')));
 
-      const label = document.createElement('p');
-      label.className = 'followup-label';
-      label.textContent = entry.label || 'Follow-up';
+  const followUps = listOf(data.follow_ups);
+  $('followUpsWrap').classList.toggle('hidden', !followUps.length);
+  $('followUpsList').replaceChildren(...followUps.map(followUp));
 
-      const body = document.createElement('p');
-      body.className = 'followup-body';
-      body.textContent = entry.message || '';
+  fillList('tipsList', data.personalization_tips);
+  fillList('warningsList', data.avoid);
+  fillList('qaList', checks.map(({ label, issues }) => `${label}: ${issues.join(', ') || 'passed'}`));
 
-      const copy = document.createElement('button');
-      copy.type = 'button';
-      copy.className = 'button ghost-sm';
-      copy.textContent = 'Copy follow-up';
-      copy.addEventListener('click', () => {
-        copyText(entry.message || '', copy);
-      });
+  // Templates give the same text every time, so asking again would do nothing.
+  $('regenerateBtn').classList.toggle('hidden', Boolean(notice));
 
-      item.appendChild(label);
-      item.appendChild(body);
-      item.appendChild(copy);
-      followUpsList.appendChild(item);
-    });
-  } else {
-    followUpsWrap.classList.add('hidden');
-  }
-
-  clearNode(qaList);
-  const qualityChecks = Array.isArray(data?.quality_checks) ? data.quality_checks : [];
-  qualityChecks.forEach((result) => {
-    const item = document.createElement('li');
-    item.textContent = result;
-    qaList.appendChild(item);
-  });
-
-  outputSection.classList.remove('hidden');
-  requestAnimationFrame(() => {
-    outputSection.classList.add('show');
-  });
+  $('outputSection').classList.remove('hidden');
+  requestAnimationFrame(() => $('outputSection').classList.add('show'));
+  $('outputSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
