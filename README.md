@@ -1,101 +1,64 @@
 # ColdReach
 
-ColdReach is a browser-based outreach assistant that turns a job post, collaboration brief, or networking context into personalized cold messages.
+Turns a job post and your GitHub projects into three short, personal messages you can send on LinkedIn or by email.
 
-It combines GitHub repo context, lightweight opportunity analysis, and AI-assisted drafting to help students and early-career builders send sharper outreach faster.
+**[Try it live](https://sps-exe.github.io/coldreach/)** (no sign-up, and it works without an API key)
 
-## Live Demo
+![Three message drafts for a job post, written by the built-in templates](docs/result.webp)
 
-[Open the app](https://sps-exe.github.io/coldreach/)
+## Why I built it
 
-## Why This Project Stands Out
+Students send a lot of cold messages for internships, and most sound the same: long, vague and all about the sender. ColdReach starts from something real, a project you have already built, and keeps each message short with one small ask.
 
-- Static frontend app with zero backend setup
-- Pulls public GitHub repositories and ranks them for message relevance
-- Generates multiple outreach styles instead of one generic draft
-- Includes follow-up suggestions, quality checks, and send-time guidance
-- Gracefully falls back to local analysis/generation when Gemini quota is exhausted
+## How to use it
 
-## Core Features
+1. Enter your name, main skill and GitHub username.
+2. Paste the job post. ColdReach fills in what it can find.
+3. Add one real thing you noticed about the person or company.
+4. Get a warm, a sharp and a bold version, plus two follow-ups.
 
-- `GitHub repo fetch + ranking`
-  Pulls repositories from the public GitHub API and surfaces the most relevant projects for the current outreach context.
+It does not send anything. You copy the version you like and send it yourself.
 
-- `Opportunity analysis`
-  Parses pasted job posts or brief descriptions to suggest purpose, platform, skill emphasis, and context clues.
+![The form, filled in from a job post](docs/form.webp)
 
-- `Multi-version outreach generation`
-  Produces:
-  - Warm & Human
-  - Sharp & Professional
-  - Bold & Pattern-Interrupt
+## How it works
 
-- `Built-in output validation`
-  Checks message length, CTA count, banned buzzwords, and weak opening patterns.
+Plain HTML, CSS and JavaScript, with no build step and no server.
 
-- `Quota-safe fallback mode`
-  If Gemini rate-limits the API key, the app still returns usable analysis and message drafts locally instead of hard failing.
+- **Finding the right project.** Your public repos are scored by the words they share with your skill and the job post. The app shows which words matched.
+- **Writing.** With a Gemini key, Google's Gemini writes the messages. Without one, or when the key runs out of quota, built-in templates take over and the page says so.
+- **Checking.** Every draft is checked for length (80 words on LinkedIn, 120 by email), buzzwords, and exactly one ask. If a Gemini draft fails, it is sent back once with the list of problems.
+- **Privacy.** Your key is held in memory only and is gone when you reload. Your details go to Google only if you add a key.
 
-## Tech Stack
+## Run it
 
-- HTML
-- CSS
-- Vanilla JavaScript (ES modules)
-- GitHub REST API
-- Google Gemini API
-- GitHub Pages for deployment
+```bash
+git clone https://github.com/sps-exe/coldreach.git
+cd coldreach
+npx serve
+```
 
-## How It Works
+Open the address it prints. Opening `index.html` directly will not work, because browsers block JavaScript modules on local files.
 
-1. Enter your profile details and GitHub username.
-2. Fetch repositories to give the app project context.
-3. Paste a job post or opportunity brief.
-4. Let the app infer purpose, platform, and messaging direction.
-5. Generate multiple outreach variants plus follow-ups and quality checks.
+To let Gemini write the messages, open Settings and add a [free API key](https://aistudio.google.com/app/apikey).
 
-## Reliability Notes
+Run the tests with `npm test` (Node 22 or newer, nothing to install).
 
-- API keys are stored only in browser `localStorage`.
-- GitHub data is fetched directly from the public GitHub API.
-- Gemini calls are made directly from the browser.
-- If Gemini returns malformed or truncated structured output, the app retries with stricter settings.
-- If Gemini quota is exhausted, the app falls back to local heuristics so the workflow still works.
+## Project layout
 
-## Local Run
+```
+index.html                 the page
+src/app.js                 connects the form, the writing and the results
+src/utils/drafts.js        job post reader, repo ranking, templates and checks
+src/utils/gemini.js        prompts and Gemini requests
+src/utils/github.js        loads public repos
+src/components/            settings, repo list and results
+tests/                     tests for the writing, checks and Gemini handling
+```
 
-No build step is required.
+## Known limits
 
-1. Clone the repository.
-2. Open [index.html](./index.html) in a modern browser.
-3. Add a Gemini API key in Settings.
-4. Start testing outreach flows.
+- GitHub allows 60 lookups an hour without signing in.
+- The template drafts are a solid start, but Gemini's are more specific. Read any draft before you send it.
 
-Gemini API keys can be created here:
-
-[https://aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey)
-
-## Project Structure
-
-- [index.html](./index.html) - App shell and UI markup
-- [src/app.js](./src/app.js) - Main orchestration and form flow
-- [src/components/settings.js](./src/components/settings.js) - Settings panel behavior and persistence
-- [src/components/repoFetcher.js](./src/components/repoFetcher.js) - GitHub repo fetch flow and chip rendering
-- [src/components/outputRenderer.js](./src/components/outputRenderer.js) - Output cards, copy buttons, and follow-up rendering
-- [src/utils/github.js](./src/utils/github.js) - GitHub API integration
-- [src/utils/claude.js](./src/utils/claude.js) - Gemini request handling, parsing, retries, and local fallback logic
-- [src/utils/storage.js](./src/utils/storage.js) - Local storage helpers
-- [src/styles](./src/styles) - Design tokens, layout, and component styling
-
-## Resume-Friendly Highlights
-
-- Built and deployed a client-side AI product to GitHub Pages
-- Integrated external APIs without a backend
-- Added structured-output handling, retry logic, and truncation mitigation for LLM responses
-- Designed graceful degradation so the app remains usable during model quota failures
-
-## Future Improvements
-
-- Export message sets as PDF or copy-ready share cards
-- Save outreach history locally
-- Add company/recruiter profile enrichment
-- Support more tone presets and outreach goals
+Built by [Shaurya Pratap Singh](https://github.com/sps-exe).
