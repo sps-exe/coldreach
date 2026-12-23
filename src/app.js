@@ -250,7 +250,7 @@ const generate = async () => {
     ]);
     const input = readForm(repos);
     const { data, notice } = await write(apiKey, input);
-    renderOutput(data, { input, checks: problemsIn(data, input), notice, projects: repos, projectProblem: problem });
+    renderOutput(data, { input, checks: problemsIn(data, input), notice, projects: repos, projectProblem: problem, example: isExample() });
     // Templates give the same text every time, so asking again would do nothing.
     $('regenerateBtn').classList.toggle('hidden', !apiKey || Boolean(notice));
     $('templateNote').classList.toggle('hidden', Boolean(apiKey));
@@ -304,6 +304,7 @@ $('exampleBtn').addEventListener('click', () => {
 });
 $('removeExampleBtn').addEventListener('click', removeExample);
 $('newPostBtn').addEventListener('click', () => {
+  if (isExample()) removeExample();
   $('opportunityText').focus({ preventScroll: true });
   form.scrollIntoView({ block: 'start' });
 });

@@ -49,6 +49,8 @@ textarea { display: block; resize: vertical; }
 [aria-invalid] { border-color: var(--red); }
 
 .field-note { font-size: 14px; color: var(--soft); }
+/* Keeps the button still while this text changes, or a click on it is lost. */
+#repoStatus { min-height: 3em; }
 .field-note:empty, .notice:empty { display: none; }
 .error, .field-note.error { color: #a8231f; font-weight: 600; }
 
@@ -104,7 +106,9 @@ summary { padding: 11px 0; font-weight: 600; color: var(--navy); cursor: pointer
 .postmark.bad { color: var(--red); }
 .postmark svg { display: block; }
 .postmark .paper { fill: var(--paper); }
-.mark-text { font: 700 14px var(--type); text-anchor: middle; fill: currentColor; stroke: none; }
+.mark-text { font: 700 13px var(--type); text-anchor: middle; fill: currentColor; stroke: none; }
+@media (forced-colors: active) { .envelope, .letter { border: 2px solid; border-image: none; } }
+.mark-text .count { font-size: 25px; letter-spacing: -1px; }
 @keyframes stamp { from { transform: scale(1.5); opacity: 0; } }
 
 .message-body { white-space: pre-line; }
@@ -149,7 +153,7 @@ summary { padding: 11px 0; font-weight: 600; color: var(--navy); cursor: pointer
   .envelope-fields, .after { grid-template-columns: minmax(0, 1fr); }
   .envelope-fields { gap: 14px; }
   .you-fields { gap: 14px; }
-  .post-field textarea { min-height: 112px; }
+  .post-field textarea { min-height: 96px; }
   .project-row { grid-template-columns: minmax(0, 1fr); }
   .actions .button { flex: 1 1 100%; }
 }

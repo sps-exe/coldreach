@@ -42,7 +42,7 @@ h2:focus { outline: none; }
 
 .lead { margin-top: 8px; color: var(--soft); max-width: 62ch; }
 
-.output { padding-top: 48px; scroll-margin-top: -16px; }
+.output { overflow-x: clip; padding-top: 48px; scroll-margin-top: -16px; }
 
 .site-footer { padding: 48px 0 32px; color: var(--soft); }
 

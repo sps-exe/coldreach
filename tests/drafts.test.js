@@ -114,6 +114,7 @@ test('reads the role, the work and the skills from a post', () => {
   assert.equal(role('You will work with senior engineers.'), '', 'colleagues are not the role');
   assert.equal(readPost('Responsibilities:\n- Build APIs in Java\n- Mentor juniors').task, 'Build APIs in Java');
   assert.equal(readPost('You will get a stipend of 20k per month.').task, '', 'pay is not the work');
+  assert.deepEqual(readPost('Work with backend engineers in React').skills, ['React']);
   assert.deepEqual(readPost('No Java please, we use Kotlin').skills, ['Kotlin']);
   assert.deepEqual(readPost(''), { role: '', task: '', skills: [] });
 });

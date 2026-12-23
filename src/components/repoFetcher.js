@@ -4,6 +4,7 @@ import { $ } from '../utils/dom.js';
 export const initRepoFetcher = () => {
   const input = $('githubUsername');
   const status = $('repoStatus');
+  const hint = status.textContent;
 
   let repos = [];
   let problem = '';
@@ -11,7 +12,7 @@ export const initRepoFetcher = () => {
   let running = null; // { username, done } while GitHub is being asked
 
   const say = (text, kind = '') => {
-    status.textContent = text;
+    status.textContent = text || hint;
     status.className = `field-note ${kind}`;
   };
 

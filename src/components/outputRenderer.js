@@ -33,7 +33,7 @@ const postmark = (message, issues) => {
   mark.innerHTML = `<svg viewBox="0 0 132 84" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
     <path d="M2 26q8-7 16 0t16 0 16 0M2 38q8-7 16 0t16 0 16 0M2 50q8-7 16 0t16 0 16 0M2 62q8-7 16 0t16 0 16 0"/>
     <circle cx="90" cy="42" r="40" class="paper"/><circle cx="90" cy="42" r="35" stroke-width="1"/>
-    <g class="mark-text"><text x="90" y="38">${wordCount}</text><text x="90" y="56">${askCount}</text></g></svg>`;
+    <g class="mark-text"><text x="90" y="39" class="count">${countWords(message)}</text><text x="90" y="53">${wordCount.split(' ')[1]}</text><text x="90" y="67">${askCount}</text></g></svg>`;
   return mark;
 };
 
@@ -84,12 +84,13 @@ const showProjects = (projects, chosen, problem) => {
   $('projectNote').textContent = problem ? `No project was used. ${problem}` : '';
 };
 
-export const renderOutput = (data, { input, checks, notice, projects, projectProblem }) => {
+export const renderOutput = (data, { input, checks, notice, projects, projectProblem, example }) => {
   const isEmail = input.platform === 'Email';
-  $('outputTitle').textContent = `${data.versions.length === 3 ? 'Three' : data.versions.length} messages${input.recipientCompany ? ` for ${input.recipientCompany}` : ''}`;
+  $('outputTitle').textContent = `${data.versions.length === 3 ? 'Three' : data.versions.length} ${example ? 'example ' : ''}messages${input.recipientCompany ? ` for ${input.recipientCompany}` : ''}`;
   $('outputLimit').textContent = isEmail ? 'These are emails, 120 words at most.' : 'These are LinkedIn messages, 80 words at most.';
   $('outputNotice').textContent = notice;
   $('staleNotice').textContent = '';
+  $('newPostBtn').textContent = example ? 'Now use my own details' : 'Change the job post';
   showProjects(projects, data.chosen_repo, projectProblem);
 
   $('messageCards').replaceChildren(...data.versions.map((version, i) => messageCard(version, isEmail, checks[i])));

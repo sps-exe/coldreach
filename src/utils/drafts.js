@@ -35,7 +35,7 @@ const NOT_COMPANIES = new Set([
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const skillsIn = (text) => SKILLS
-  .map((skill) => ({ skill, at: text.search(new RegExp(`(?<![\\w.]|\\bno )${escapeRegExp(skill)}(?!\\w)`, 'i')) }))
+  .map((skill) => ({ skill, at: text.search(new RegExp(`(?<![\\w.]|\\bno )${escapeRegExp(skill)}(?!\\w|[ \\t]+(?:engineers|developers|teams?)\\b)`, 'i')) }))
   .filter(({ at }) => at >= 0)
   .sort((a, b) => a.at - b.at)
   .map(({ skill }) => skill)
