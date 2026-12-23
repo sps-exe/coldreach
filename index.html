@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ColdReach · Cold Outreach Message Generator</title>
+  <meta name="description" content="Turns a job post and your GitHub projects into three short, personal outreach messages." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%231a1a1a%22/><text x=%2216%22 y=%2221%22 font-size=%2214%22 font-family=%22monospace%22 fill=%22white%22 text-anchor=%22middle%22>CR</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -20,15 +22,15 @@
           <div class="brand-mark">CR</div>
           <div class="brand-name">ColdReach</div>
         </div>
-        <button id="settingsTrigger" class="icon-button" type="button" aria-label="Open settings">⚙</button>
+        <button id="settingsTrigger" class="icon-button" type="button" aria-label="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
       </div>
     </header>
 
     <main>
       <section class="hero container">
-        <p class="hero-eyebrow">Outreach, automated</p>
-        <h1>Cold messages that actually get replies</h1>
-        <p class="hero-subline">Pulls your GitHub projects, reads the context, writes the message.</p>
+        <p class="hero-eyebrow">Cold outreach, drafted</p>
+        <h1>Cold messages worth replying to</h1>
+        <p class="hero-subline">Paste a job post, add your GitHub, and get three short messages built around your own work.</p>
       </section>
 
       <section class="container">
@@ -55,12 +57,12 @@
 
               <div class="grid two-col">
                 <div class="field">
-                  <label for="college">College</label>
+                  <label for="college">College <span class="hint-inline">optional</span></label>
                   <input id="college" name="college" type="text" placeholder="Your college or university" />
                 </div>
 
                 <div class="field">
-                  <label for="degree">Degree</label>
+                  <label for="degree">Degree <span class="hint-inline">optional</span></label>
                   <input id="degree" name="degree" type="text" placeholder="Your degree or program" />
                 </div>
               </div>
@@ -87,7 +89,7 @@
                 </div>
 
                 <div class="field">
-                  <label for="recipientTitle">Title / Role</label>
+                  <label for="recipientTitle">Title / Role <span class="hint-inline">optional</span></label>
                   <input id="recipientTitle" name="recipientTitle" type="text" />
                 </div>
 
@@ -128,10 +130,10 @@
                 </div>
 
                 <div class="field">
-                  <label>Platform</label>
-                  <div id="platformToggle" class="toggle-pill" role="group" aria-label="Platform toggle">
-                    <button type="button" class="toggle-btn active" data-platform="LinkedIn DM">LinkedIn DM</button>
-                    <button type="button" class="toggle-btn" data-platform="Email">Email</button>
+                  <span class="label">Platform</span>
+                  <div id="platformToggle" class="toggle-pill" role="group" aria-label="Platform">
+                    <button type="button" class="toggle-btn active" aria-pressed="true" data-platform="LinkedIn DM">LinkedIn DM</button>
+                    <button type="button" class="toggle-btn" aria-pressed="false" data-platform="Email">Email</button>
                   </div>
                 </div>
               </div>
@@ -147,11 +149,10 @@
               </div>
 
               <div class="field">
-                <label for="extraNotes">Extra notes <span class="hint-inline">optional</span></label>
+                <label for="extraNotes">Extra notes <span class="hint-inline">optional, read by Gemini only</span></label>
                 <textarea id="extraNotes" name="extraNotes" rows="2" placeholder="Anything else the AI should know"></textarea>
               </div>
 
-              <p id="apiKeyWarning" class="field-feedback warn" aria-live="polite"></p>
               <p id="globalError" class="field-feedback error" aria-live="polite"></p>
 
               <button id="generateBtn" class="button primary full" type="submit">Generate messages</button>
@@ -161,6 +162,7 @@
       </section>
 
       <section id="outputSection" class="container output-section hidden">
+        <p id="outputNotice" class="field-feedback warn output-notice" role="status"></p>
         <div id="repoBanner" class="repo-banner"></div>
 
         <div id="messageCards" class="messages-grid"></div>
@@ -196,46 +198,32 @@
     </main>
 
     <footer class="site-footer">
-      <p>Built for Rishihood University · B.Tech CS & AI</p>
+      <p>Built by <a href="https://github.com/sps-exe">Shaurya Pratap Singh</a> · <a href="https://github.com/sps-exe/coldreach">Source</a></p>
     </footer>
   </div>
 
   <div id="settingsOverlay" class="settings-overlay hidden"></div>
-  <aside id="settingsPanel" class="settings-panel" aria-label="Settings panel" aria-hidden="true">
-    <div class="settings-header">
-      <h2>Settings</h2>
-      <button id="settingsClose" class="icon-button" type="button" aria-label="Close settings">✕</button>
-    </div>
+  <aside aria-label="Settings">
+    <form id="settingsPanel" class="settings-panel" inert>
+      <div class="settings-header">
+        <h2>Settings</h2>
+        <button id="settingsClose" class="icon-button" type="button" aria-label="Close settings">✕</button>
+      </div>
 
-    <div class="field">
-      <label for="settingsApiKey">Gemini API Key</label>
-      <input id="settingsApiKey" type="password" placeholder="AIza..." autocomplete="off" />
-    </div>
+      <div class="field">
+        <label for="settingsApiKey">Gemini API key</label>
+        <input id="settingsApiKey" type="password" placeholder="Optional" autocomplete="off" />
+      </div>
+      <p class="settings-note">
+        With a key, Google's Gemini writes the messages. Without one you get template drafts.
+        The key stays in this tab, is sent only to Google, and is forgotten when you reload.
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Get a free key</a>
+      </p>
 
-    <div class="field">
-      <label for="settingsGithub">GitHub Username</label>
-      <input id="settingsGithub" type="text" placeholder="octocat" />
-    </div>
-
-    <div class="field">
-      <label for="settingsCollege">College</label>
-      <input id="settingsCollege" type="text" />
-    </div>
-
-    <div class="field">
-      <label for="settingsDegree">Degree</label>
-      <input id="settingsDegree" type="text" />
-    </div>
-
-    <button id="settingsSave" class="button primary full" type="button">Save</button>
+      <button class="button primary full" type="submit">Save</button>
+    </form>
   </aside>
 
-  <script type="module" src="./src/utils/storage.js"></script>
-  <script type="module" src="./src/utils/github.js"></script>
-  <script type="module" src="./src/utils/claude.js"></script>
-  <script type="module" src="./src/components/settings.js"></script>
-  <script type="module" src="./src/components/repoFetcher.js"></script>
-  <script type="module" src="./src/components/outputRenderer.js"></script>
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>

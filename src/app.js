@@ -1,492 +1,191 @@
-import { clearLegacyLocalStorage, get, set } from './utils/storage.js';
-import { analyzeOpportunity, generateMessages } from './utils/claude.js';
-import { initSettings } from './components/settings.js';
-import { initRepoFetcher, getFetchedRepos, getFetchedForUser } from './components/repoFetcher.js';
+import { analyzeWithGemini, generateWithGemini } from './utils/gemini.js';
+import { analyzeLocally, checkVersion, draftLocally, rankRepos } from './utils/drafts.js';
+import { getApiKey, initSettings } from './components/settings.js';
+import { initRepoFetcher } from './components/repoFetcher.js';
 import { renderOutput } from './components/outputRenderer.js';
 
-const KEYS = {
-  apiKey: 'cr_api_key',
-  github: 'cr_github',
-  college: 'cr_college',
-  degree: 'cr_degree'
+const $ = (id) => document.getElementById(id);
+const value = (id) => $(id).value.trim();
+
+// Early versions kept these in localStorage. Remove what they left behind.
+try {
+  ['cr_api_key', 'cr_github', 'cr_college', 'cr_degree'].forEach((key) => localStorage.removeItem(key));
+} catch {
+  // storage is blocked, so there is nothing to remove
+}
+
+const repoFetcher = initRepoFetcher();
+initSettings();
+
+let platform = 'LinkedIn DM';
+let repoKeywords = [];
+const chosenByUser = new Set();   // purpose and platform, once the user has picked them
+const autoFilled = new Map();     // field id -> the value auto-fill put there
+
+const setPlatform = (next) => {
+  platform = next;
+  $('platformToggle').querySelectorAll('.toggle-btn').forEach((button) => {
+    const active = button.dataset.platform === next;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', active);
+  });
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-  clearLegacyLocalStorage(Object.values(KEYS));
+const updateCustomPurpose = () => {
+  $('customPurposeWrap').classList.toggle('hidden', $('purpose').value !== 'Custom...');
+};
 
-  const form = document.getElementById('outreachForm');
+const setPurpose = (suggestion) => {
+  if (!suggestion) return;
+  const known = [...$('purpose').options].find((option) => option.value.toLowerCase() === suggestion.toLowerCase());
+  $('purpose').value = known ? known.value : 'Custom...';
+  if (!known) $('customPurpose').value = suggestion;
+  updateCustomPurpose();
+};
 
-  const senderName = document.getElementById('senderName');
-  const githubUsername = document.getElementById('githubUsername');
-  const college = document.getElementById('college');
-  const degree = document.getElementById('degree');
-  const skill = document.getElementById('skill');
+const showFeedback = (id, text, kind) => {
+  $(id).textContent = text;
+  $(id).className = `field-feedback ${kind}`;
+};
 
-  const recipientName = document.getElementById('recipientName');
-  const recipientTitle = document.getElementById('recipientTitle');
-  const recipientCompany = document.getElementById('recipientCompany');
+const withBusyButtons = async (buttons, label, task) => {
+  const before = buttons.map((button) => button.textContent);
+  buttons.forEach((button) => { button.disabled = true; button.textContent = label; });
+  try {
+    await task();
+  } finally {
+    buttons.forEach((button, i) => { button.disabled = false; button.textContent = before[i]; });
+  }
+};
 
-  const purpose = document.getElementById('purpose');
-  const customPurposeWrap = document.getElementById('customPurposeWrap');
-  const customPurpose = document.getElementById('customPurpose');
-  const opportunityText = document.getElementById('opportunityText');
-  const analyzeOpportunityBtn = document.getElementById('analyzeOpportunityBtn');
-  const analysisStatus = document.getElementById('analysisStatus');
-  const context = document.getElementById('context');
-  const extraNotes = document.getElementById('extraNotes');
+/** Uses Gemini when there is a key. `notice` tells the user when they are not getting AI output. */
+const withFallback = async (useGemini, useTemplates) => {
+  const apiKey = getApiKey();
+  if (!apiKey) return { data: useTemplates(), notice: 'without AI. Add a Gemini key in Settings for better results.' };
+  try {
+    return { data: await useGemini(apiKey), notice: '' };
+  } catch (error) {
+    if (!error.busy) throw error;
+    return { data: useTemplates(), notice: `without AI. ${error.message}` };
+  }
+};
 
-  const platformToggle = document.getElementById('platformToggle');
-  const generateBtn = document.getElementById('generateBtn');
-  const regenerateBtn = document.getElementById('regenerateBtn');
 
-  const apiKeyWarning = document.getElementById('apiKeyWarning');
-  const globalError = document.getElementById('globalError');
-  const outputSection = document.getElementById('outputSection');
+// --- Job post ---
 
-  const fetchReposBtn = document.getElementById('fetchReposBtn');
-  const repoError = document.getElementById('repoError');
-  const reposWrap = document.getElementById('reposWrap');
-  const repoChips = document.getElementById('repoChips');
+const analyze = async () => {
+  const text = value('opportunityText');
+  if (!text) {
+    showFeedback('analysisStatus', 'Paste a job post or brief first.', 'warn');
+    return;
+  }
 
-  let platform = 'LinkedIn DM';
-  let lastPayload = null;
-  let opportunityAnalysis = null;
+  try {
+    const { data, notice } = await withFallback((key) => analyzeWithGemini(key, text), () => analyzeLocally(text));
 
-  const PURPOSE_MAP = {
-    'job / internship': 'Job / Internship',
-    'youtube collaboration': 'YouTube Collaboration',
-    'mentorship & advice': 'Mentorship & Advice',
-    'freelance project': 'Freelance Project',
-    'podcast / interview': 'Podcast / Interview',
-    'research opportunity': 'Research Opportunity',
-    networking: 'Networking'
-  };
-
-  const parseWords = (text) => (text || '').trim().split(/\s+/).filter(Boolean);
-
-  const startsWithBlockedLine = (message) => {
-    const firstLine = (message || '').split('\n').map((line) => line.trim()).find(Boolean) || '';
-    return /^(I\b|My name is\b|I hope this\b)/i.test(firstLine);
-  };
-
-  const countCtas = (message) => {
-    const ctaMarkers = [
-      /15[- ]?min(?:ute)?/gi,
-      /voice note/gi,
-      /quick reply/gi,
-      /quick response/gi,
-      /open to a call/gi,
-      /would you be open/gi,
-      /could we schedule/gi,
-      /can we (?:do|set up)/gi
-    ];
-
-    return ctaMarkers.reduce((total, regex) => total + ((message || '').match(regex) || []).length, 0);
-  };
-
-  const buzzwordsRegex = /\b(synergy|circle back|touch base|leverage|game-changer|reach out)\b/i;
-
-  const validateGeneratedOutput = (data, currentPlatform) => {
-    const results = [];
-    const versions = Array.isArray(data?.versions) ? data.versions : [];
-    const maxWords = currentPlatform === 'Email' ? 120 : 80;
-    let passCount = 0;
-
-    versions.forEach((version) => {
-      const issues = [];
-      const subjectWords = parseWords(version.subject || '').length;
-      const messageWords = parseWords(version.message || '').length;
-
-      if (subjectWords >= 7) {
-        issues.push('subject too long');
-      }
-      if (messageWords > maxWords) {
-        issues.push(`message exceeds ${maxWords} words`);
-      }
-      if (startsWithBlockedLine(version.message || '')) {
-        issues.push('first line starts with blocked phrase');
-      }
-      if (buzzwordsRegex.test(version.message || '') || buzzwordsRegex.test(version.subject || '')) {
-        issues.push('contains banned buzzword');
-      }
-
-      const ctas = countCtas(version.message || '');
-      if (ctas === 0) {
-        issues.push('no clear CTA detected');
-      }
-      if (ctas > 1) {
-        issues.push('multiple CTA signals detected');
-      }
-
-      if (issues.length === 0) {
-        passCount += 1;
-        results.push(`${version.label}: Pass`);
-      } else {
-        results.push(`${version.label}: ${issues.join(', ')}`);
-      }
-    });
-
-    return {
-      allPassed: versions.length > 0 && passCount === versions.length,
-      checks: results
+    // What the user typed stays. What an earlier job post filled in is replaced.
+    const fill = (id, suggestion) => {
+      if (value(id) && value(id) !== autoFilled.get(id)) return;
+      $(id).value = typeof suggestion === 'string' ? suggestion.trim() : '';
+      autoFilled.set(id, $(id).value);
     };
-  };
+    fill('skill', data.suggested_skill);
+    fill('recipientTitle', data.recipient_title);
+    fill('recipientCompany', data.recipient_company);
+    fill('context', data.context_clue);
+    fill('extraNotes', data.extra_notes);
+    if (!chosenByUser.has('purpose')) setPurpose(data.suggested_purpose);
+    if (!chosenByUser.has('platform') && data.suggested_platform) setPlatform(/email/i.test(data.suggested_platform) ? 'Email' : 'LinkedIn DM');
+    repoKeywords = Array.isArray(data.repo_focus_keywords) ? data.repo_focus_keywords : [];
 
-  const normalizePurposeForSelect = (value) => {
-    const key = (value || '').trim().toLowerCase();
-    return PURPOSE_MAP[key] || null;
-  };
-
-  const repoText = (repo) => `${repo.name || ''} ${repo.description || ''} ${repo.language || ''} ${(repo.topics || []).join(' ')}`.toLowerCase();
-
-  const rankRepos = (repos, { keywords = [], purposeText = '', skillText = '', recipientContext = '' }) => {
-    const terms = [
-      ...keywords,
-      ...(purposeText || '').split(/[^a-zA-Z0-9+#.]+/),
-      ...(skillText || '').split(/[^a-zA-Z0-9+#.]+/),
-      ...(recipientContext || '').split(/[^a-zA-Z0-9+#.]+/)
-    ]
-      .map((term) => term.trim().toLowerCase())
-      .filter((term) => term.length >= 3);
-
-    const uniqueTerms = [...new Set(terms)];
-
-    return [...repos]
-      .map((repo) => {
-        const text = repoText(repo);
-        const matches = uniqueTerms.filter((term) => text.includes(term)).length;
-        const recencyBoost = 1;
-        const starsBoost = Math.min(5, Number(repo.stars || 0));
-        const languageBoost = skillText && (repo.language || '').toLowerCase().includes((skillText || '').toLowerCase()) ? 2 : 0;
-        const score = matches * 3 + recencyBoost + starsBoost + languageBoost;
-
-        return {
-          ...repo,
-          fit_score: score,
-          fit_reason: matches > 0
-            ? `Matches ${matches} context keywords and aligns with ${skillText || 'target skill'}.`
-            : 'Chosen for overall portfolio fit and repo quality signals.'
-        };
-      })
-      .sort((a, b) => b.fit_score - a.fit_score)
-      .slice(0, 3);
-  };
-
-  const setLoading = (isLoading) => {
-    generateBtn.disabled = isLoading;
-    generateBtn.textContent = isLoading ? 'Generating...' : 'Generate messages';
-
-    regenerateBtn.disabled = isLoading;
-    regenerateBtn.textContent = isLoading ? 'Regenerating...' : 'Regenerate';
-  };
-
-  const clearErrors = () => {
-    apiKeyWarning.textContent = '';
-    globalError.textContent = '';
-    analysisStatus.textContent = '';
-    analysisStatus.className = 'field-feedback';
-  };
-
-  const updatePurposeVisibility = () => {
-    if (purpose.value === 'Custom...') {
-      customPurposeWrap.classList.remove('hidden');
+    if (!Object.values(data).some((found) => found?.length)) {
+      showFeedback('analysisStatus', 'Nothing to fill in was found. Please fill in the fields yourself.', 'warn');
       return;
     }
+    showFeedback('analysisStatus', notice ? `Filled in ${notice}` : 'Filled in. Check the fields before you generate.', notice ? 'warn' : 'success');
+  } catch (error) {
+    showFeedback('analysisStatus', error.message, 'error');
+  }
+};
 
-    customPurposeWrap.classList.add('hidden');
-    customPurpose.value = '';
+
+// --- Messages ---
+
+const REQUIRED = ['senderName', 'skill', 'recipientName', 'recipientCompany'];
+
+const missingField = () => {
+  const required = $('purpose').value === 'Custom...' ? [...REQUIRED, 'customPurpose'] : REQUIRED;
+  return required.find((id) => !value(id));
+};
+
+const readForm = (repos) => {
+  const input = {
+    senderName: value('senderName'),
+    college: value('college'),
+    degree: value('degree'),
+    skill: value('skill'),
+    recipientName: value('recipientName'),
+    recipientTitle: value('recipientTitle'),
+    recipientCompany: value('recipientCompany'),
+    purpose: $('purpose').value === 'Custom...' ? value('customPurpose') : $('purpose').value,
+    platform,
+    context: value('context'),
+    extraNotes: value('extraNotes'),
+    opportunityText: value('opportunityText')
   };
+  return { ...input, rankedRepos: rankRepos(repos, { ...input, keywords: repoKeywords }).slice(0, 10) };
+};
 
-  const setPlatform = (nextPlatform) => {
-    platform = nextPlatform;
-    const buttons = platformToggle.querySelectorAll('.toggle-btn');
+const problemsIn = (data, input) => data.versions
+  .map((version) => ({ label: version.label, issues: checkVersion(version, input.platform) }));
 
-    buttons.forEach((button) => {
-      const isActive = button.dataset.platform === nextPlatform;
-      button.classList.toggle('active', isActive);
-    });
-  };
+const generateChecked = async (apiKey, input) => {
+  const failing = (data) => problemsIn(data, input).filter((result) => result.issues.length);
+  const first = await generateWithGemini(apiKey, input);
+  if (!failing(first).length) return first;
+  // One more try, told exactly what was wrong. The first answer is kept unless the second is better.
+  const second = await generateWithGemini(apiKey, { ...input, previous_issues: failing(first) }).catch(() => first);
+  return failing(second).length < failing(first).length ? second : first;
+};
 
-  const loadSavedValues = () => {
-    githubUsername.value = get(KEYS.github) || '';
-    college.value = get(KEYS.college) || '';
-    degree.value = get(KEYS.degree) || '';
-  };
+const generate = async () => {
+  showFeedback('globalError', '', 'error');
 
-  const setPurposeFromSuggestion = (suggestedPurpose) => {
-    const normalized = normalizePurposeForSelect(suggestedPurpose);
-    if (normalized) {
-      purpose.value = normalized;
-      updatePurposeVisibility();
-      return;
-    }
+  const missing = missingField();
+  if (missing) {
+    showFeedback('globalError', `Fill in "${document.querySelector(`label[for="${missing}"]`).textContent}" first.`, 'error');
+    $(missing).focus();
+    return;
+  }
 
-    if ((suggestedPurpose || '').trim()) {
-      purpose.value = 'Custom...';
-      updatePurposeVisibility();
-      customPurpose.value = suggestedPurpose.trim();
-    }
-  };
+  try {
+    const { repos, problem } = await repoFetcher.getRepos();
+    const input = readForm(repos);
+    const { data, notice } = await withFallback((key) => generateChecked(key, input), () => draftLocally(input));
+    renderOutput(data, { platform: input.platform, checks: problemsIn(data, input), notice, repoProblem: problem });
+  } catch (error) {
+    showFeedback('globalError', error.message, 'error');
+    $('globalError').scrollIntoView({ block: 'center' });
+  }
+};
 
-  const setPlatformFromSuggestion = (suggestedPlatform) => {
-    const normalized = (suggestedPlatform || '').toLowerCase();
-    if (normalized.includes('email')) {
-      setPlatform('Email');
-      return;
-    }
+const generateBusy = () => withBusyButtons([$('generateBtn'), $('regenerateBtn')], 'Writing...', generate);
 
-    if (normalized.includes('linkedin')) {
-      setPlatform('LinkedIn DM');
-    }
-  };
 
-  const buildPayload = () => {
-    const selectedPurpose = purpose.value === 'Custom...'
-      ? (customPurpose.value || '').trim()
-      : purpose.value;
-
-    const rankedTopRepos = rankRepos(getFetchedRepos(), {
-      keywords: opportunityAnalysis?.repo_focus_keywords || opportunityAnalysis?.keywords || [],
-      purposeText: selectedPurpose,
-      skillText: (skill.value || '').trim(),
-      recipientContext: `${(recipientTitle.value || '').trim()} ${(recipientCompany.value || '').trim()}`
-    });
-
-    return {
-      apiKey: get(KEYS.apiKey) || '',
-      senderName: (senderName.value || '').trim(),
-      college: (college.value || '').trim(),
-      degree: (degree.value || '').trim(),
-      skill: (skill.value || '').trim(),
-      repos: getFetchedRepos(),
-      rankedRepos: rankedTopRepos,
-      recipientName: (recipientName.value || '').trim(),
-      recipientTitle: (recipientTitle.value || '').trim(),
-      recipientCompany: (recipientCompany.value || '').trim(),
-      purpose: selectedPurpose,
-      platform,
-      context: (context.value || '').trim(),
-      extraNotes: (extraNotes.value || '').trim(),
-      opportunityAnalysis
-    };
-  };
-
-  const validatePayload = (payload) => {
-    if (!payload.apiKey) {
-      apiKeyWarning.textContent = 'Add your Gemini API key in settings to generate messages.';
-      return false;
-    }
-
-    const requiredText = [
-      payload.senderName,
-      payload.skill,
-      payload.recipientName,
-      payload.recipientTitle,
-      payload.recipientCompany,
-      payload.purpose
-    ];
-
-    if (requiredText.some((value) => !value)) {
-      globalError.textContent = 'Please fill all required fields before generating.';
-      return false;
-    }
-
-    return true;
-  };
-
-  const runGeneration = async () => {
-    clearErrors();
-
-    set(KEYS.github, (githubUsername.value || '').trim());
-    set(KEYS.college, (college.value || '').trim());
-    set(KEYS.degree, (degree.value || '').trim());
-
-    const payload = buildPayload();
-
-    if (!validatePayload(payload)) {
-      return;
-    }
-
-    const currentGithub = (githubUsername.value || '').trim();
-    if (currentGithub && getFetchedRepos().length && getFetchedForUser() !== currentGithub) {
-      repoError.textContent = 'GitHub username changed. Fetch repos again to refresh project context.';
-    }
-
-    setLoading(true);
-
-    try {
-      let data = null;
-      let checks = { allPassed: false, checks: [] };
-
-      for (let attempt = 1; attempt <= 2; attempt += 1) {
-        data = await generateMessages({
-          ...payload,
-          validationAttempt: attempt,
-          previousQualityIssues: checks.checks
-        });
-
-        checks = validateGeneratedOutput(data, platform);
-        if (checks.allPassed || attempt === 2) {
-          break;
-        }
-      }
-
-      data.quality_checks = checks.checks;
-      renderOutput(data);
-      lastPayload = payload;
-      outputSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (error) {
-      globalError.textContent = error.message || 'Failed to generate messages.';
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const runOpportunityAnalysis = async () => {
-    clearErrors();
-
-    const apiKey = get(KEYS.apiKey) || '';
-    if (!apiKey) {
-      analysisStatus.textContent = 'Add your Gemini API key in settings first.';
-      analysisStatus.className = 'field-feedback warn';
-      return;
-    }
-
-    const text = (opportunityText.value || '').trim();
-    if (!text) {
-      analysisStatus.textContent = 'Paste a job post or opportunity brief to analyze.';
-      analysisStatus.className = 'field-feedback warn';
-      return;
-    }
-
-    const original = analyzeOpportunityBtn.textContent;
-    analyzeOpportunityBtn.disabled = true;
-    analyzeOpportunityBtn.textContent = 'Analyzing...';
-
-    try {
-      const result = await analyzeOpportunity({
-        apiKey,
-        opportunityText: text,
-        purpose: purpose.value,
-        platform
-      });
-
-      opportunityAnalysis = result;
-
-      if (result.suggested_skill && !skill.value.trim()) {
-        skill.value = result.suggested_skill;
-      }
-
-      if (result.recipient_title && !recipientTitle.value.trim()) {
-        recipientTitle.value = result.recipient_title;
-      }
-
-      if (result.recipient_company && !recipientCompany.value.trim()) {
-        recipientCompany.value = result.recipient_company;
-      }
-
-      if (result.context_clue && !context.value.trim()) {
-        context.value = result.context_clue;
-      }
-
-      if (result.extra_notes) {
-        const currentNotes = extraNotes.value.trim();
-        extraNotes.value = currentNotes
-          ? `${currentNotes}\n${result.extra_notes}`
-          : result.extra_notes;
-      }
-
-      setPurposeFromSuggestion(result.suggested_purpose);
-      setPlatformFromSuggestion(result.suggested_platform);
-
-      analysisStatus.textContent = 'Analysis complete. Suggested fields were auto-filled.';
-      analysisStatus.className = 'field-feedback success';
-    } catch (error) {
-      analysisStatus.textContent = error.message || 'Failed to analyze opportunity text.';
-      analysisStatus.className = 'field-feedback error';
-    } finally {
-      analyzeOpportunityBtn.disabled = false;
-      analyzeOpportunityBtn.textContent = original;
-    }
-  };
-
-  initSettings({
-    onApply: ({ github, college: savedCollege, degree: savedDegree }) => {
-      githubUsername.value = github;
-      college.value = savedCollege;
-      degree.value = savedDegree;
-    }
-  });
-
-  initRepoFetcher({
-    githubInput: githubUsername,
-    fetchButton: fetchReposBtn,
-    repoError,
-    reposWrap,
-    repoChips
-  });
-
-  platformToggle.addEventListener('click', (event) => {
-    const button = event.target.closest('.toggle-btn');
-    if (!button) {
-      return;
-    }
-
-    setPlatform(button.dataset.platform || 'LinkedIn DM');
-  });
-
-  purpose.addEventListener('change', updatePurposeVisibility);
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    await runGeneration();
-  });
-
-  analyzeOpportunityBtn.addEventListener('click', runOpportunityAnalysis);
-
-  regenerateBtn.addEventListener('click', async () => {
-    if (!lastPayload) {
-      await runGeneration();
-      return;
-    }
-
-    clearErrors();
-    setLoading(true);
-
-    try {
-      const payload = buildPayload();
-      if (!validatePayload(payload)) {
-        return;
-      }
-
-      let data = null;
-      let checks = { allPassed: false, checks: [] };
-
-      for (let attempt = 1; attempt <= 2; attempt += 1) {
-        data = await generateMessages({
-          ...payload,
-          validationAttempt: attempt,
-          previousQualityIssues: checks.checks
-        });
-
-        checks = validateGeneratedOutput(data, platform);
-        if (checks.allPassed || attempt === 2) {
-          break;
-        }
-      }
-
-      data.quality_checks = checks.checks;
-      renderOutput(data);
-      lastPayload = payload;
-      outputSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (error) {
-      globalError.textContent = error.message || 'Failed to regenerate messages.';
-    } finally {
-      setLoading(false);
-    }
-  });
-
-  loadSavedValues();
-  updatePurposeVisibility();
-  setPlatform('LinkedIn DM');
+$('platformToggle').addEventListener('click', (event) => {
+  const button = event.target.closest('.toggle-btn');
+  if (!button) return;
+  chosenByUser.add('platform');
+  setPlatform(button.dataset.platform);
 });
+$('purpose').addEventListener('change', () => {
+  chosenByUser.add('purpose');
+  updateCustomPurpose();
+});
+$('analyzeOpportunityBtn').addEventListener('click', () => withBusyButtons([$('analyzeOpportunityBtn')], 'Reading...', analyze));
+$('regenerateBtn').addEventListener('click', generateBusy);
+$('outreachForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  generateBusy();
+});
+updateCustomPurpose();

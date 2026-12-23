@@ -1,96 +1,76 @@
-import { fetchRepos } from '../utils/github.js';
-
-let fetchedRepos = [];
-let fetchedForUser = '';
-
-const clearNode = (node) => {
-  while (node.firstChild) {
-    node.removeChild(node.firstChild);
-  }
-};
+import { cleanUsername, fetchRepos } from '../utils/github.js';
 
 const makeChip = (repo) => {
   const chip = document.createElement('span');
   chip.className = 'repo-chip';
-
   const dot = document.createElement('span');
   dot.className = 'repo-dot';
-
-  const text = document.createElement('span');
-  const language = repo.language ? ` ${repo.language}` : ' Unknown';
-  text.textContent = `${repo.name} ·${language}`;
-
-  chip.appendChild(dot);
-  chip.appendChild(text);
+  chip.append(dot, repo.language ? `${repo.name} · ${repo.language}` : repo.name);
   return chip;
 };
 
-const renderRepos = (repos, refs) => {
-  const { reposWrap, repoChips } = refs;
-  clearNode(repoChips);
+export const initRepoFetcher = () => {
+  const input = document.getElementById('githubUsername');
+  const button = document.getElementById('fetchReposBtn');
+  const error = document.getElementById('repoError');
+  const wrap = document.getElementById('reposWrap');
+  const chips = document.getElementById('repoChips');
 
-  repos.forEach((repo) => {
-    repoChips.appendChild(makeChip(repo));
-  });
+  let repos = [];
+  let loadedFor = '';
+  let latest = 0;
 
-  if (repos.length > 0) {
-    reposWrap.classList.remove('hidden');
-  } else {
-    reposWrap.classList.add('hidden');
-  }
-};
+  const show = (nextRepos, username) => {
+    repos = nextRepos;
+    loadedFor = username;
+    chips.replaceChildren(...repos.map(makeChip));
+    wrap.classList.toggle('hidden', repos.length === 0);
+  };
 
-export const getFetchedRepos = () => fetchedRepos;
-
-export const getFetchedForUser = () => fetchedForUser;
-
-export const resetFetchedRepos = () => {
-  fetchedRepos = [];
-  fetchedForUser = '';
-};
-
-export const initRepoFetcher = (refs) => {
-  const { githubInput, fetchButton, repoError, reposWrap, repoChips } = refs;
-
-  const runFetch = async () => {
-    const username = (githubInput.value || '').trim();
-
+  const load = async (username) => {
+    const mine = ++latest; // a slow answer for an earlier name must not replace a newer one
+    error.textContent = '';
+    show([], '');
     if (!username) {
-      repoError.textContent = 'Enter a GitHub username.';
-      fetchedRepos = [];
-      fetchedForUser = '';
-      reposWrap.classList.add('hidden');
-      clearNode(repoChips);
-      return [];
+      error.textContent = 'Enter a GitHub username.';
+      return;
     }
 
-    repoError.textContent = '';
-    const original = fetchButton.textContent;
-    fetchButton.disabled = true;
-    fetchButton.textContent = 'Fetching...';
-
+    button.disabled = true;
+    button.textContent = 'Fetching...';
     try {
-      const repos = await fetchRepos(username);
-      fetchedRepos = repos;
-      fetchedForUser = username;
-      renderRepos(repos, { reposWrap, repoChips });
-      return repos;
-    } catch (error) {
-      fetchedRepos = [];
-      fetchedForUser = '';
-      reposWrap.classList.add('hidden');
-      clearNode(repoChips);
-      repoError.textContent = error.message || 'Unable to fetch repositories.';
-      return [];
+      const loaded = await fetchRepos(username);
+      if (mine !== latest) return;
+      show(loaded, username);
+      if (!repos.length) error.textContent = 'This account has no public projects of its own.';
+    } catch (problem) {
+      if (mine === latest) error.textContent = problem.message;
     } finally {
-      fetchButton.disabled = false;
-      fetchButton.textContent = original;
+      if (mine === latest) {
+        button.disabled = false;
+        button.textContent = 'Fetch repos';
+      }
     }
   };
 
-  fetchButton.addEventListener('click', runFetch);
+  const loadTyped = () => load(cleanUsername(input.value));
+  button.addEventListener('click', loadTyped);
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    loadTyped();
+  });
+  input.addEventListener('input', () => {
+    if (loadedFor && cleanUsername(input.value) !== loadedFor) show([], '');
+  });
 
   return {
-    fetchNow: runFetch
+    /** Loads them first if needed, so one person's projects never end up in another's message. */
+    getRepos: async () => {
+      const username = cleanUsername(input.value);
+      if (!username) return { repos: [], problem: '' };
+      if (loadedFor !== username) await load(username);
+      return { repos, problem: repos.length ? '' : error.textContent };
+    }
   };
 };
