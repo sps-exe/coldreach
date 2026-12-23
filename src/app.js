@@ -1,10 +1,11 @@
 import { analyzeWithGemini, generateWithGemini } from './utils/gemini.js';
-import { analyzeLocally, checkVersion, draftLocally, rankRepos } from './utils/drafts.js';
+import { analyzeLocally, checkVersion, draftLocally, rankRepos, readPost } from './utils/drafts.js';
 import { getApiKey, initSettings } from './components/settings.js';
 import { initRepoFetcher } from './components/repoFetcher.js';
 import { renderOutput } from './components/outputRenderer.js';
+import { EXAMPLE, EXAMPLE_REPOS } from './example.js';
+import { $ } from './utils/dom.js';
 
-const $ = (id) => document.getElementById(id);
 const value = (id) => $(id).value.trim();
 
 // Early versions kept these in localStorage. Remove what they left behind.
@@ -17,17 +18,21 @@ try {
 const repoFetcher = initRepoFetcher();
 initSettings();
 
-let platform = 'LinkedIn DM';
+const form = $('outreachForm');
+const DEFAULT_PURPOSE = $('purpose').value;
+const DEFAULT_PLATFORM = 'LinkedIn DM';
+
+let platform = DEFAULT_PLATFORM;
 let repoKeywords = [];
+let readByGemini = '';            // the job post Gemini has already read
+let pickedProject = null;         // null: best match, '': no project, otherwise a repo name
 const chosenByUser = new Set();   // purpose and platform, once the user has picked them
 const autoFilled = new Map();     // field id -> the value auto-fill put there
 
 const setPlatform = (next) => {
   platform = next;
-  $('platformToggle').querySelectorAll('.toggle-btn').forEach((button) => {
-    const active = button.dataset.platform === next;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', active);
+  $('platformToggle').querySelectorAll('button').forEach((button) => {
+    button.setAttribute('aria-pressed', button.dataset.platform === next);
   });
 };
 
@@ -36,86 +41,142 @@ const updateCustomPurpose = () => {
 };
 
 const setPurpose = (suggestion) => {
-  if (!suggestion) return;
   const known = [...$('purpose').options].find((option) => option.value.toLowerCase() === suggestion.toLowerCase());
   $('purpose').value = known ? known.value : 'Custom...';
-  if (!known) $('customPurpose').value = suggestion;
+  $('customPurpose').value = known ? '' : suggestion;
   updateCustomPurpose();
 };
 
-const showFeedback = (id, text, kind) => {
-  $(id).textContent = text;
-  $(id).className = `field-feedback ${kind}`;
+const clearError = () => {
+  $('formError').textContent = '';
+  form.querySelectorAll('[aria-invalid]').forEach((input) => {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-errormessage');
+  });
 };
 
-const withBusyButtons = async (buttons, label, task) => {
-  const before = buttons.map((button) => button.textContent);
-  buttons.forEach((button) => { button.disabled = true; button.textContent = label; });
-  try {
-    await task();
-  } finally {
-    buttons.forEach((button, i) => { button.disabled = false; button.textContent = before[i]; });
+/** Shows the problem next to its field, and brings that field on screen. */
+const showError = (text, id) => {
+  const input = id && $(id);
+  if (input) input.closest('.field').append($('formError'));
+  else $('generateBtn').parentElement.before($('formError'));
+  $('formError').textContent = text;
+  if (!input) {
+    $('formError').scrollIntoView({ block: 'center' });
+    return;
   }
-};
-
-/** Uses Gemini when there is a key. `notice` tells the user when they are not getting AI output. */
-const withFallback = async (useGemini, useTemplates) => {
-  const apiKey = getApiKey();
-  if (!apiKey) return { data: useTemplates(), notice: 'without AI. Add a Gemini key in Settings for better results.' };
-  try {
-    return { data: await useGemini(apiKey), notice: '' };
-  } catch (error) {
-    if (!error.busy) throw error;
-    return { data: useTemplates(), notice: `without AI. ${error.message}` };
-  }
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-errormessage', 'formError');
+  const details = input.closest('details');
+  if (details) details.open = true;
+  input.focus({ preventScroll: true });
+  input.scrollIntoView({ block: 'center' });
 };
 
 
 // --- Job post ---
 
-const analyze = async () => {
+const joinWords = (list) => list.join(', ').replace(/, ([^,]*)$/, ' and $1');
+
+const showFound = () => {
   const text = value('opportunityText');
-  if (!text) {
-    showFeedback('analysisStatus', 'Paste a job post or brief first.', 'warn');
-    return;
-  }
+  const { role, skills } = readPost(text);
+  const company = value('recipientCompany');
+  const what = [role, company].filter(Boolean).join(' at ');
+  const found = [what, skills.length > 0 && `they want ${joinWords(skills.slice(0, 4))}`].filter(Boolean).join('; ');
+  $('foundNote').textContent = !text ? '' : found
+    ? `Found: ${found}. Wrong? Change it under “Add details”.`
+    : 'No company or skills found in this text. You can add them under “Add details”.';
+};
 
-  try {
-    const { data, notice } = await withFallback((key) => analyzeWithGemini(key, text), () => analyzeLocally(text));
+/** What the user typed or picked stays. What an earlier job post filled in is replaced. */
+const useReading = (data) => {
+  const fill = (id, suggestion) => {
+    if (value(id) && value(id) !== autoFilled.get(id)) return;
+    $(id).value = typeof suggestion === 'string' ? suggestion.trim() : '';
+    autoFilled.set(id, $(id).value);
+  };
+  fill('recipientCompany', data.recipient_company);
+  fill('recipientTitle', data.recipient_title);
+  fill('context', data.context_clue);
+  fill('extraNotes', data.extra_notes);
+  if (!chosenByUser.has('purpose')) setPurpose(data.suggested_purpose || DEFAULT_PURPOSE);
+  if (!chosenByUser.has('platform')) setPlatform(/email/i.test(data.suggested_platform) ? 'Email' : DEFAULT_PLATFORM);
+  repoKeywords = Array.isArray(data.repo_focus_keywords) ? data.repo_focus_keywords : [];
+  showFound();
+};
 
-    // What the user typed stays. What an earlier job post filled in is replaced.
-    const fill = (id, suggestion) => {
-      if (value(id) && value(id) !== autoFilled.get(id)) return;
-      $(id).value = typeof suggestion === 'string' ? suggestion.trim() : '';
-      autoFilled.set(id, $(id).value);
-    };
-    fill('skill', data.suggested_skill);
-    fill('recipientTitle', data.recipient_title);
-    fill('recipientCompany', data.recipient_company);
-    fill('context', data.context_clue);
-    fill('extraNotes', data.extra_notes);
-    if (!chosenByUser.has('purpose')) setPurpose(data.suggested_purpose);
-    if (!chosenByUser.has('platform') && data.suggested_platform) setPlatform(/email/i.test(data.suggested_platform) ? 'Email' : 'LinkedIn DM');
-    repoKeywords = Array.isArray(data.repo_focus_keywords) ? data.repo_focus_keywords : [];
+const readLocally = () => {
+  readByGemini = '';
+  pickedProject = null;
+  useReading(analyzeLocally(value('opportunityText')));
+};
 
-    if (!Object.values(data).some((found) => found?.length)) {
-      showFeedback('analysisStatus', 'Nothing to fill in was found. Please fill in the fields yourself.', 'warn');
-      return;
-    }
-    showFeedback('analysisStatus', notice ? `Filled in ${notice}` : 'Filled in. Check the fields before you generate.', notice ? 'warn' : 'success');
-  } catch (error) {
-    showFeedback('analysisStatus', error.message, 'error');
-  }
+/** The post is already read without AI, so a failure here changes nothing. */
+const readWithGemini = async (apiKey) => {
+  const text = value('opportunityText');
+  if (!text || readByGemini === text) return;
+  const data = await analyzeWithGemini(apiKey, text).catch(() => null);
+  if (!data || value('opportunityText') !== text) return;
+  useReading(data);
+  readByGemini = text;
+};
+
+
+// --- Example ---
+
+let beforeExample = null;
+
+// Names are left out, because a real person can be called Asha or Priya.
+const isExample = () => ['opportunityText', 'githubUsername', 'college'].some((id) => value(id) === EXAMPLE[id]);
+
+const showExampleNote = () => $('exampleNote').classList.toggle('hidden', !isExample());
+
+const formState = () => ({
+  fields: Object.fromEntries([...form.elements].filter((input) => input.name).map((input) => [input.id, input.value])),
+  chosen: [...chosenByUser],
+  platform
+});
+
+const useFormState = ({ fields, chosen, platform: nextPlatform }) => {
+  for (const [id, text] of Object.entries(fields)) $(id).value = text;
+  chosenByUser.clear();
+  chosen.forEach((item) => chosenByUser.add(item));
+  setPlatform(nextPlatform);
+  repoFetcher.show([], '', '');
+  clearError();
+  readLocally();
+  updateCustomPurpose();
+};
+
+const formWith = (fields) => ({
+  fields: { ...Object.fromEntries(Object.keys(formState().fields).map((id) => [id, ''])), purpose: DEFAULT_PURPOSE, ...fields },
+  chosen: [],
+  platform: DEFAULT_PLATFORM
+});
+
+const startExample = () => {
+  if (!isExample()) beforeExample = formState();
+  useFormState(formWith(EXAMPLE));
+  repoFetcher.show(EXAMPLE_REPOS, EXAMPLE.githubUsername, 'Made-up projects, for the example.');
+  showExampleNote();
+};
+
+const removeExample = () => {
+  useFormState(beforeExample || formWith({}));
+  showExampleNote();
+  $('outputSection').classList.add('hidden');
+  $('opportunityText').focus();
 };
 
 
 // --- Messages ---
 
-const REQUIRED = ['senderName', 'skill', 'recipientName', 'recipientCompany'];
-
-const missingField = () => {
-  const required = $('purpose').value === 'Custom...' ? [...REQUIRED, 'customPurpose'] : REQUIRED;
-  return required.find((id) => !value(id));
+const findMissing = () => {
+  if (!value('opportunityText') && !value('recipientCompany')) return ['opportunityText', 'Paste the job post here first. No post? Then add the company under “Add details”.'];
+  if (!value('senderName')) return ['senderName', 'Type your name, so the messages can be signed.'];
+  if ($('purpose').value === 'Custom...' && !value('customPurpose')) return ['customPurpose', 'Say in a few words what the message is about.'];
+  return null;
 };
 
 const readForm = (repos) => {
@@ -133,14 +194,17 @@ const readForm = (repos) => {
     extraNotes: value('extraNotes'),
     opportunityText: value('opportunityText')
   };
-  return { ...input, rankedRepos: rankRepos(repos, { ...input, keywords: repoKeywords }).slice(0, 10) };
+  const ranked = rankRepos(repos, { ...input, keywords: repoKeywords });
+  const picked = ranked.filter((repo) => repo.name === pickedProject).map((repo) => ({ ...repo, fit_reason: 'You picked this one.' }));
+  return { ...input, rankedRepos: pickedProject === null ? ranked.slice(0, 10) : picked };
 };
 
-const problemsIn = (data, input) => data.versions
-  .map((version) => ({ label: version.label, issues: checkVersion(version, input.platform) }));
+const problemsIn = (data, input) => data.versions.map((version) => checkVersion(version, input.platform));
 
 const generateChecked = async (apiKey, input) => {
-  const failing = (data) => problemsIn(data, input).filter((result) => result.issues.length);
+  const failing = (data) => problemsIn(data, input)
+    .map((issues, i) => ({ label: data.versions[i].label, issues }))
+    .filter(({ issues }) => issues.length);
   const first = await generateWithGemini(apiKey, input);
   if (!failing(first).length) return first;
   // One more try, told exactly what was wrong. The first answer is kept unless the second is better.
@@ -148,44 +212,102 @@ const generateChecked = async (apiKey, input) => {
   return failing(second).length < failing(first).length ? second : first;
 };
 
-const generate = async () => {
-  showFeedback('globalError', '', 'error');
-
-  const missing = missingField();
-  if (missing) {
-    showFeedback('globalError', `Fill in "${document.querySelector(`label[for="${missing}"]`).textContent}" first.`, 'error');
-    $(missing).focus();
-    return;
-  }
-
+/** Uses Gemini when there is a key. The notice says when the messages come from templates. */
+const write = async (apiKey, input) => {
+  if (!apiKey) return { data: draftLocally(input), notice: '' };
   try {
-    const { repos, problem } = await repoFetcher.getRepos();
-    const input = readForm(repos);
-    const { data, notice } = await withFallback((key) => generateChecked(key, input), () => draftLocally(input));
-    renderOutput(data, { platform: input.platform, checks: problemsIn(data, input), notice, repoProblem: problem });
+    return { data: await generateChecked(apiKey, input), notice: '' };
   } catch (error) {
-    showFeedback('globalError', error.message, 'error');
-    $('globalError').scrollIntoView({ block: 'center' });
+    if (!error.busy) throw error;
+    return { data: draftLocally(input), notice: `${error.message} These messages come from the built-in templates instead.` };
   }
 };
 
-const generateBusy = () => withBusyButtons([$('generateBtn'), $('regenerateBtn')], 'Writing...', generate);
+let busy = false;
+
+const generate = async () => {
+  if (busy) return;
+  clearError();
+  const missing = findMissing();
+  if (missing) {
+    showError(missing[1], missing[0]);
+    return;
+  }
+
+  busy = true;
+  const button = $('generateBtn');
+  const label = button.textContent;
+  const buttons = [button, $('exampleBtn'), $('regenerateBtn'), $('projectPick')];
+  buttons.forEach((control) => { control.disabled = true; });
+  button.textContent = 'Writing...';
+  try {
+    const apiKey = isExample() ? '' : getApiKey();
+    // The short wait keeps the second click of a double-click off the results.
+    const [{ repos, problem }] = await Promise.all([
+      repoFetcher.getRepos(),
+      apiKey && readWithGemini(apiKey),
+      new Promise((resolve) => { setTimeout(resolve, 400); })
+    ]);
+    const input = readForm(repos);
+    const { data, notice } = await write(apiKey, input);
+    renderOutput(data, { input, checks: problemsIn(data, input), notice, projects: repos, projectProblem: problem });
+    // Templates give the same text every time, so asking again would do nothing.
+    $('regenerateBtn').classList.toggle('hidden', !apiKey || Boolean(notice));
+    $('templateNote').classList.toggle('hidden', Boolean(apiKey));
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    busy = false;
+    button.textContent = label;
+    buttons.forEach((control) => { control.disabled = false; });
+  }
+};
 
 
 $('platformToggle').addEventListener('click', (event) => {
-  const button = event.target.closest('.toggle-btn');
+  const button = event.target.closest('button');
   if (!button) return;
   chosenByUser.add('platform');
   setPlatform(button.dataset.platform);
+  markStale();
 });
 $('purpose').addEventListener('change', () => {
   chosenByUser.add('purpose');
   updateCustomPurpose();
 });
-$('analyzeOpportunityBtn').addEventListener('click', () => withBusyButtons([$('analyzeOpportunityBtn')], 'Reading...', analyze));
-$('regenerateBtn').addEventListener('click', generateBusy);
-$('outreachForm').addEventListener('submit', (event) => {
-  event.preventDefault();
-  generateBusy();
+$('opportunityText').addEventListener('input', readLocally);
+$('recipientCompany').addEventListener('input', showFound);
+$('githubUsername').addEventListener('input', () => { pickedProject = null; });
+
+/** Copying a message written for the previous company would be embarrassing. */
+function markStale() {
+  if (!$('outputSection').classList.contains('hidden')) $('staleNotice').textContent = 'You changed the details, so these messages are out of date. Press “Write three messages” again.';
+}
+form.addEventListener('input', () => {
+  clearError();
+  showExampleNote();
+  markStale();
 });
-updateCustomPurpose();
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  generate();
+});
+$('regenerateBtn').addEventListener('click', generate);
+$('projectPick').addEventListener('change', () => {
+  pickedProject = $('projectPick').value;
+  generate();
+});
+$('exampleBtn').addEventListener('click', () => {
+  if (busy) return;
+  startExample();
+  generate();
+});
+$('removeExampleBtn').addEventListener('click', removeExample);
+$('newPostBtn').addEventListener('click', () => {
+  $('opportunityText').focus({ preventScroll: true });
+  form.scrollIntoView({ block: 'start' });
+});
+
+// Some browsers put back what was typed before a reload.
+readLocally();
+showExampleNote();

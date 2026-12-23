@@ -1,76 +1,69 @@
 import { cleanUsername, fetchRepos } from '../utils/github.js';
-
-const makeChip = (repo) => {
-  const chip = document.createElement('span');
-  chip.className = 'repo-chip';
-  const dot = document.createElement('span');
-  dot.className = 'repo-dot';
-  chip.append(dot, repo.language ? `${repo.name} · ${repo.language}` : repo.name);
-  return chip;
-};
+import { $ } from '../utils/dom.js';
 
 export const initRepoFetcher = () => {
-  const input = document.getElementById('githubUsername');
-  const button = document.getElementById('fetchReposBtn');
-  const error = document.getElementById('repoError');
-  const wrap = document.getElementById('reposWrap');
-  const chips = document.getElementById('repoChips');
+  const input = $('githubUsername');
+  const status = $('repoStatus');
 
   let repos = [];
+  let problem = '';
   let loadedFor = '';
-  let latest = 0;
+  let running = null; // { username, done } while GitHub is being asked
 
-  const show = (nextRepos, username) => {
+  const say = (text, kind = '') => {
+    status.textContent = text;
+    status.className = `field-note ${kind}`;
+  };
+
+  const show = (nextRepos, username, note) => {
     repos = nextRepos;
+    problem = '';
     loadedFor = username;
-    chips.replaceChildren(...repos.map(makeChip));
-    wrap.classList.toggle('hidden', repos.length === 0);
+    say(note);
   };
 
   const load = async (username) => {
-    const mine = ++latest; // a slow answer for an earlier name must not replace a newer one
-    error.textContent = '';
-    show([], '');
-    if (!username) {
-      error.textContent = 'Enter a GitHub username.';
-      return;
-    }
-
-    button.disabled = true;
-    button.textContent = 'Fetching...';
+    const mine = { username };
+    running = mine; // a slow answer for an earlier name must not replace a newer one
+    show([], '', 'Looking up your projects...');
     try {
       const loaded = await fetchRepos(username);
-      if (mine !== latest) return;
-      show(loaded, username);
-      if (!repos.length) error.textContent = 'This account has no public projects of its own.';
-    } catch (problem) {
-      if (mine === latest) error.textContent = problem.message;
-    } finally {
-      if (mine === latest) {
-        button.disabled = false;
-        button.textContent = 'Fetch repos';
-      }
+      if (running !== mine) return;
+      show(loaded, username, `Found ${loaded.length} public project${loaded.length === 1 ? '' : 's'}.`);
+      if (!loaded.length) problem = 'This account has no public projects of its own.';
+    } catch (error) {
+      if (running === mine) problem = error.message;
     }
+    if (running !== mine) return;
+    running = null;
+    if (problem) say(problem, 'error');
   };
 
-  const loadTyped = () => load(cleanUsername(input.value));
-  button.addEventListener('click', loadTyped);
-  input.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    loadTyped();
+  const start = (username) => {
+    if (running?.username === username) return running.done;
+    const done = load(username);
+    running.done = done;
+    return done;
+  };
+
+  // Ask as soon as the field is left, so the projects are usually ready before the button is pressed.
+  input.addEventListener('change', () => {
+    const username = cleanUsername(input.value);
+    if (username && username !== loadedFor) start(username);
   });
   input.addEventListener('input', () => {
-    if (loadedFor && cleanUsername(input.value) !== loadedFor) show([], '');
+    running = null;
+    show([], '', '');
   });
 
   return {
+    show,
     /** Loads them first if needed, so one person's projects never end up in another's message. */
     getRepos: async () => {
       const username = cleanUsername(input.value);
       if (!username) return { repos: [], problem: '' };
-      if (loadedFor !== username) await load(username);
-      return { repos, problem: repos.length ? '' : error.textContent };
+      if (loadedFor !== username) await start(username);
+      return { repos, problem };
     }
   };
 };

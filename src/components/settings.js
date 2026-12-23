@@ -1,14 +1,16 @@
+import { $ } from '../utils/dom.js';
+
 // The key lives only in this variable, so it is gone when the tab closes or reloads.
 let apiKey = '';
 
 export const getApiKey = () => apiKey;
 
 export const initSettings = () => {
-  const trigger = document.getElementById('settingsTrigger');
-  const overlay = document.getElementById('settingsOverlay');
-  const panel = document.getElementById('settingsPanel');
-  const input = document.getElementById('settingsApiKey');
-  const page = document.querySelector('.app-shell');
+  const trigger = $('settingsTrigger');
+  const overlay = $('settingsOverlay');
+  const panel = $('settingsPanel');
+  const input = $('settingsApiKey');
+  const page = document.querySelector('.page');
 
   const open = () => {
     input.value = apiKey;
@@ -29,15 +31,14 @@ export const initSettings = () => {
 
   trigger.addEventListener('click', open);
   overlay.addEventListener('click', close);
-  document.getElementById('settingsClose').addEventListener('click', close);
+  $('settingsClose').addEventListener('click', close);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !panel.inert) close();
   });
   panel.addEventListener('submit', (event) => {
     event.preventDefault();
     apiKey = input.value.trim();
-    trigger.classList.toggle('has-key', Boolean(apiKey));
-    trigger.setAttribute('aria-label', apiKey ? 'Settings, Gemini key added' : 'Settings');
+    trigger.textContent = apiKey ? 'Gemini is on' : 'Settings';
     close();
   });
 };
