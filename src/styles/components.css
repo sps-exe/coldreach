@@ -144,7 +144,7 @@ summary { padding: 11px 0; font-weight: 600; color: var(--navy); cursor: pointer
 .settings-header { display: flex; justify-content: space-between; align-items: center; }
 
 @media (max-width: 1000px) {
-  .letters { grid-template-columns: minmax(0, 640px); }
+  .letters { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 760px) {

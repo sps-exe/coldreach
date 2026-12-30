@@ -29,7 +29,8 @@ const SKILLS = [
 const NOT_COMPANIES = new Set([
   'Bangalore', 'Bengaluru', 'Mumbai', 'Delhi', 'New', 'Gurgaon', 'Gurugram', 'Noida', 'Hyderabad', 'Pune', 'Chennai',
   'Kolkata', 'Ahmedabad', 'Jaipur', 'India', 'Remote', 'Our', 'The', 'Us', 'We', 'I', 'My', 'You', 'Your', 'This', 'That',
-  'It', 'He', 'She', 'They', 'Who', 'Someone', 'Everyone', 'Team', 'Company', 'Startup', 'Client', 'Role', 'Job', 'Position'
+  'It', 'He', 'She', 'They', 'Who', 'Someone', 'Everyone', 'Team', 'Company', 'Startup', 'Client', 'Role', 'Job', 'Position',
+  'Night', 'HR', 'HSR', 'Immediately', 'Least', 'Present', 'First', 'Unstop'
 ]);
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -41,14 +42,17 @@ const skillsIn = (text) => SKILLS
   .map(({ skill }) => skill)
   .filter((skill, i, all) => !(skill === 'React' && all.includes('React Native')));
 
+// Emoji decorate posts and do not belong in a message.
+const plain = (text) => text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').trim();
+
 // An empty field is better than a wrong company, so this only accepts clear cases.
 const companyIn = (text) => {
-  const labelled = /\b(?:company|organi[sz]ation)[ \t]*:[ \t]*([^\n,;|]+)/i.exec(text);
-  if (labelled) return labelled[1].split(/\. /)[0].trim();
+  const labelled = /\b(?:company|organi[sz]ation)(?:[ \t]+name)?[ \t]*:[ \t]*([^\n,;|]+)/i.exec(text);
+  if (labelled) return plain(labelled[1]).split(/(?<!\b(?:Pvt|Co))\. /)[0].replace(/(?<!\b(?:Ltd|Inc|Pvt|Co))\.$/, '').trim();
 
   const name = '((?:(?!Pvt|Ltd|Inc)[A-Z][\\w&-]*(?![\\w&-])(?:\\.[a-z]+)?[ \\t]*){1,3}(?:Pvt\\.?[ \\t]*)?(?:Ltd\\.?|Inc\\.?)?)';
   const patterns = [
-    `(?<!\\b(?:[Bb]ook|[Ll]ive|[Aa]vailable|[Mm]eet|me|us)[ \\t]+)\\b(?:at|[Jj]oin)[ \\t]+${name}`,
+    `(?<!\\b(?:[Bb]ook|[Ll]ive|[Aa]vailable|[Mm]eet|me|us|[Aa]pply|[Rr]egister|CV|[Rr]esume|[Ee]xperience|[Ss]tationed|[Ll]ocated|[Bb]ased)[ \\t]+)\\b(?:[Aa]t|[Jj]oin)[ \\t]+${name}`,
     `\\b${name}(?:is|are)[ \\t]+(?:now[ \\t]+|currently[ \\t]+|actively[ \\t]+)?(?:hiring|looking|seeking|recruiting)\\b`,
     `^About[ \\t]+${name}$`
   ];
@@ -76,7 +80,7 @@ const NOT_IN_ROLE = new Set(`
 /** "We are hiring a Frontend Intern" gives "Frontend Intern". */
 const roleIn = (text) => {
   const labelled = /\b(?:role|position|job title)[ \t]*:[ \t]*([^\n,;|(]+)/i.exec(text);
-  if (labelled && words(labelled[1]).length <= 5) return labelled[1].trim().replace(/[.!]+$/, '');
+  if (labelled && words(labelled[1]).length <= 5) return plain(labelled[1]).replace(/[.!]+$/, '');
 
   let plainIntern = '';
   for (const line of text.split(/\n|(?<=[.!?])\s+/)) {
@@ -127,11 +131,20 @@ export const readPost = (post) => {
   return { role: roleIn(text), task: taskIn(text), skills: skillsIn(text) };
 };
 
+// "Looking for a designer" is a job even when the post goes on to mention mentors or a podcast.
+const purposeIn = (text) => {
+  const [freelance, hiring, ...rest] = PURPOSES;
+  const found = [freelance, hiring].find(([pattern]) => pattern.test(text));
+  if (found) return found[1];
+  if (/\b(looking for|seeking|need(s|ed)?)\b/i.test(text) && roleIn(text)) return 'Job / Internship';
+  return rest.find(([pattern]) => pattern.test(text))?.[1] || '';
+};
+
 /** The skills are what the post asks for, never a claim about the sender. */
 export const analyzeLocally = (post) => {
   const text = start(post);
   return {
-    suggested_purpose: PURPOSES.find(([pattern]) => pattern.test(text))?.[1] || '',
+    suggested_purpose: purposeIn(text),
     suggested_platform: platformFor(text),
     recipient_company: companyIn(text),
     repo_focus_keywords: skillsIn(text)
@@ -221,6 +234,8 @@ const describe = (repo) => {
 export const draftLocally = (input) => {
   const { senderName, recipientName: person, recipientCompany: company, skill, platform, purpose, context, degree, college } = input;
   const { role, task: quote, skills } = readPost(input.opportunityText);
+  // "frontend" in "Frontend Intern" is the job's name, not something to list as needed.
+  const asked = skills.filter((skill) => !role.toLowerCase().includes(skill.toLowerCase()));
   const task = ASK.test(quote) || BUZZWORDS.test(quote) ? '' : quote; // our own checks would trip over it
   const repo = input.rankedRepos[0];
   const at = company ? ` at ${company}` : '';
@@ -256,7 +271,7 @@ export const draftLocally = (input) => {
       isWork && role && repo ? 'Here is what you need, next to what I have made.' : endSentence(reason),
       lines(
         isWork && role && `The role: ${role}${at}`,
-        isWork && show.task && skills.length > 0 && `You need: ${skills.slice(0, 4).join(', ')}`,
+        isWork && show.task && asked.length > 0 && `You need: ${asked.slice(0, 4).join(', ')}`,
         repo && `I built: ${repo.name}${show.about && about ? ` (${about})` : ''}`,
         repo && `See it: ${repo.url}`,
         shared.length > 0 && `It covers: ${shared.slice(0, 4).join(', ')}`,
@@ -374,6 +389,7 @@ export const checkVersion = (version, platform) => {
   const limit = WORD_LIMITS[platform];
   const asks = countAsks(message);
 
+  if (/\[[^\]\n]{1,30}\]/.test(message)) issues.push('has a blank left to fill in');
   if (platform === 'Email' && words(version.subject).length >= 7) issues.push('subject is 7 words or longer');
   if (words(message).length > limit) issues.push(`longer than ${limit} words`);
   if (/^\s*(I\b|My name is\b)/i.test(message)) issues.push('opens by talking about you');

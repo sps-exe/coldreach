@@ -127,6 +127,7 @@ const readWithGemini = async (apiKey) => {
 // --- Example ---
 
 let beforeExample = null;
+let inExample = false;
 
 // Names are left out, because a real person can be called Asha or Priya.
 const isExample = () => ['opportunityText', 'githubUsername', 'college'].some((id) => value(id) === EXAMPLE[id]);
@@ -159,11 +160,13 @@ const formWith = (fields) => ({
 const startExample = () => {
   if (!isExample()) beforeExample = formState();
   useFormState(formWith(EXAMPLE));
+  inExample = true;
   repoFetcher.show(EXAMPLE_REPOS, EXAMPLE.githubUsername, 'Made-up projects, for the example.');
   showExampleNote();
 };
 
 const removeExample = () => {
+  inExample = false;
   useFormState(beforeExample || formWith({}));
   showExampleNote();
   $('outputSection').classList.add('hidden');
@@ -225,6 +228,7 @@ const write = async (apiKey, input) => {
 };
 
 let busy = false;
+let edits = 0; // counts what the user changes, to notice changes made while messages are being written
 
 const generate = async () => {
   if (busy) return;
@@ -236,6 +240,7 @@ const generate = async () => {
   }
 
   busy = true;
+  const editsBefore = edits;
   const button = $('generateBtn');
   const label = button.textContent;
   const buttons = [button, $('exampleBtn'), $('regenerateBtn'), $('projectPick')];
@@ -253,6 +258,7 @@ const generate = async () => {
     const { data, notice } = await write(apiKey, input);
     renderOutput(data, { input, checks: problemsIn(data, input), notice, projects: ranked, projectProblem: problem, example: isExample() });
     renderExplanation(data, input, ranked);
+    if (edits !== editsBefore) markStale();
     // Templates give the same text every time, so asking again would do nothing.
     $('regenerateBtn').classList.toggle('hidden', !apiKey || Boolean(notice));
     $('templateNote').classList.toggle('hidden', Boolean(apiKey));
@@ -270,6 +276,7 @@ $('platformToggle').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button) return;
   chosenByUser.add('platform');
+  edits++;
   setPlatform(button.dataset.platform);
   markStale();
 });
@@ -277,7 +284,22 @@ $('purpose').addEventListener('change', () => {
   chosenByUser.add('purpose');
   updateCustomPurpose();
 });
-$('opportunityText').addEventListener('input', readLocally);
+/** A pasted-over example must not leave its made-up name, college and projects in real messages. */
+const dropExampleDetails = () => {
+  const post = value('opportunityText');
+  const sample = EXAMPLE.opportunityText;
+  if (!inExample || post.includes(sample.slice(0, 30)) || post.includes(sample.slice(-30))) return;
+  inExample = false;
+  for (const [id, text] of Object.entries(EXAMPLE)) {
+    if (id !== 'opportunityText' && $(id) && value(id) === text) $(id).value = '';
+  }
+  pickedProject = null;
+  repoFetcher.show([], '', '');
+};
+$('opportunityText').addEventListener('input', () => {
+  dropExampleDetails();
+  readLocally();
+});
 $('recipientCompany').addEventListener('input', showFound);
 $('githubUsername').addEventListener('input', () => { pickedProject = null; });
 
@@ -286,6 +308,7 @@ function markStale() {
   if (!$('outputSection').classList.contains('hidden')) $('staleNotice').textContent = 'You changed the details, so these messages are out of date. Press “Write three messages” again.';
 }
 form.addEventListener('input', () => {
+  edits++;
   clearError();
   showExampleNote();
   markStale();

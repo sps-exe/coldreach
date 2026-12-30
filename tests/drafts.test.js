@@ -165,3 +165,19 @@ test('a huge or odd paste does not freeze the page', () => {
   for (const text of ['A'.repeat(200_000), 'a@'.repeat(5_000), 'Aa '.repeat(60_000)]) analyzeLocally(text);
   assert.ok(performance.now() - started < 3_000);
 });
+
+test('real posts: purpose, company and blanks', () => {
+  const read = (post) => analyzeLocally(post);
+  for (const post of ['We are looking for an experienced Senior Software Engineer at Google who will mentor juniors.', 'We are seeking a podcast editor.', 'Looking for a video editor for my YouTube channel.'])
+    assert.equal(read(post).suggested_purpose, 'Job / Internship', post);
+  assert.equal(read('Looking for a mentor to guide me.').suggested_purpose, 'Mentorship & Advice');
+  for (const post of ['Apply at Google Forms', 'Register at Unstop', 'Send your CV at HR Department', 'Shift starts 9 at Night', 'Join Immediately', 'Stationed at HSR Layout'])
+    assert.equal(read(post).recipient_company, '', post);
+  assert.equal(read('Company Name: Infosys Limited').recipient_company, 'Infosys Limited');
+  assert.equal(read('Company: Zomato.').recipient_company, 'Zomato');
+  assert.equal(read('Company: Acme Pvt. Ltd.').recipient_company, 'Acme Pvt. Ltd.');
+  assert.equal(read('🏢 Company: Cred 💳').recipient_company, 'Cred');
+  assert.equal(readPost('Role: UI/UX Designer 🎨').role, 'UI/UX Designer');
+  assert.equal(read('At Amazon, we are growing the team.').recipient_company, 'Amazon');
+  assert.ok(checkVersion({ message: 'Hi [Name], could you reply?' }, 'LinkedIn DM').includes('has a blank left to fill in'));
+});
